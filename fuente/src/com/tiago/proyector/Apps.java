@@ -91,7 +91,7 @@ final class Apps {
     }
 
     // Favorites keep their order, so they live in one comma separated string.
-    private static SharedPreferences prefs(Context c) {
+    static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("inicio", Context.MODE_PRIVATE);
     }
 
@@ -116,10 +116,20 @@ final class Apps {
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         for (ResolveInfo r : c.getPackageManager().queryIntentActivities(home, 0)) {
             String p = r.activityInfo.packageName;
-            if (p.equals(c.getPackageName()) || p.equals("com.android.settings")) continue;
+            if (p.equals(c.getPackageName()) || p.equals("com.android.settings") || isSetupWizard(r)) continue;
             return new Intent(home).setComponent(new ComponentName(p, r.activityInfo.name));
         }
         return null;
+    }
+
+    /**
+     * First-run wizards answer Home too, and the M2e's (com.mstar.setupwizard) comes first: opening it would
+     * start the projector's setup again instead of showing ViewSonic's menu.
+     */
+    private static boolean isSetupWizard(ResolveInfo r) {
+        String s = (r.activityInfo.packageName + "/" + r.activityInfo.name).toLowerCase(Locale.ROOT);
+        return s.contains("setupwizard") || s.contains("setup_wizard") || s.contains("provision")
+                || s.contains("oobe");
     }
 
     static String originalHomePackage(Context c) {

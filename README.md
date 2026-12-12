@@ -25,7 +25,7 @@ instálalo.
 
 SHA-256 de `TiagoTV-Inicio.apk`:
 
-`30f7fd516c69e95a990763aab58defcd548ad30be907a5db50b5b1d0bb085f69`
+`2acb6ad6b30accd28eb4b0e46ee21673108c8659ccbd1b559da08197742aaf3b`
 
 ## Volver atrás
 

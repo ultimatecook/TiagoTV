@@ -6,20 +6,25 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.media.MediaDrm;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Environment;
 import android.os.StatFs;
 import android.provider.Settings;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.format.Formatter;
 import android.text.style.ForegroundColorSpan;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
+import android.webkit.WebSettings;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Herramientas: the Android screens ViewSonic hides, and what this projector really is. */
 final class ToolsPage implements HomeActivity.Page {
@@ -134,7 +139,8 @@ final class ToolsPage implements HomeActivity.Page {
         heading(s, "LIMPIEZA A FONDO (CON ORDENADOR)");
         line(s, "Opciones de desarrollador", dev ? "activadas" : "ocultas");
         line(s, "Depuración USB", adb ? "activada" : "desactivada");
-        line(s, "ADB por red", network ? "sí, puerto " + tcp : "no");
+        String ip = wifiAddress();
+        line(s, "ADB por red", !network ? "no" : ip.isEmpty() ? "sí, puerto " + tcp : "sí: adb connect " + ip + ":" + tcp);
         String verdict = adb && network ? "Se puede limpiar a fondo desde un ordenador en la misma Wi-Fi."
                 : adb ? "Depuración activa, pero solo por cable USB."
                 : "Por ahora, la limpieza se hace desde «Quitar apps».";
@@ -178,12 +184,48 @@ final class ToolsPage implements HomeActivity.Page {
             try {
                 PackageInfo i = a.getPackageManager().getPackageInfo(pkg, 0);
                 if (i.applicationInfo != null && !i.applicationInfo.enabled) continue;
-                return "Chromium " + i.versionName + " (" + pkg + ")";
+                String version = chromeVersion(pkg, i);
+                Matcher major = Pattern.compile("^(\\d+)\\.").matcher(version);
+                String verdict = !major.find() ? ""
+                        : Integer.parseInt(major.group(1)) >= 53 ? " · suficiente para 71460 TV"
+                        : " · demasiado antiguo para 71460 TV";
+                return "Chromium " + version + verdict;
             } catch (PackageManager.NameNotFoundException e) {
                 // try the next provider
             }
         }
         return "no encontrado";
+    }
+
+    /**
+     * Firmware builds of WebView may be named just "Chromium Developer Build" (the M2e's is), so the real
+     * version comes from its user agent. Asking for it loads WebView into this process, so it is done once per
+     * WebView build and remembered.
+     */
+    private String chromeVersion(String pkg, PackageInfo i) {
+        String key = "webview:" + pkg + ":" + i.versionCode + ":" + i.lastUpdateTime;
+        String known = Apps.prefs(a).getString(key, null);
+        if (known != null) return known;
+        String version = i.versionName;
+        try {
+            Matcher m = Pattern.compile("Chrome/([0-9.]+)").matcher(WebSettings.getDefaultUserAgent(a));
+            if (m.find()) version = m.group(1);
+        } catch (RuntimeException | LinkageError e) {
+            return version; // WebView missing or broken: show the package's own name, try again next time
+        }
+        Apps.prefs(a).edit().putString(key, version).apply();
+        return version;
+    }
+
+    /** The projector's address on the Wi-Fi, for "adb connect" from a computer. */
+    private String wifiAddress() {
+        try {
+            WifiManager w = (WifiManager) a.getApplicationContext().getSystemService(android.content.Context.WIFI_SERVICE);
+            int ip = w == null || w.getConnectionInfo() == null ? 0 : w.getConnectionInfo().getIpAddress();
+            return ip == 0 ? "" : Formatter.formatIpAddress(ip);
+        } catch (RuntimeException e) {
+            return "";
+        }
     }
 
     /**

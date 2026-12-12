@@ -9,7 +9,7 @@ JAR="$SDK/platforms/android-23/android.jar"
 rm -rf out && mkdir -p out/gen out/classes out/dex
 "$BT/aapt2" compile --dir res -o out/res.zip
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A assets --java out/gen -o out/base.apk out/res.zip \
-    --min-sdk-version 23 --target-sdk-version 23 --version-code 1 --version-name 1.0
+    --min-sdk-version 23 --target-sdk-version 23 --version-code 2 --version-name 1.1
 # Compiling against the Android 6 jar means any newer API fails here, not on the projector.
 javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAR" -classpath "$BT/core-lambda-stubs.jar" \
     -d out/classes $(find src out/gen -name '*.java')
