@@ -1,0 +1,224 @@
+package com.tiago.proyector;
+
+import android.app.ActivityManager;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.media.MediaDrm;
+import android.os.Build;
+import android.os.Environment;
+import android.os.StatFs;
+import android.provider.Settings;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.UUID;
+
+/** Herramientas: the Android screens ViewSonic hides, and what this projector really is. */
+final class ToolsPage implements HomeActivity.Page {
+    private final HomeActivity a;
+    private final LinearLayout root, buttons;
+    private final TextView info;
+    private static final UUID WIDEVINE = new UUID(0xEDEF8BA979D64ACEL, 0xA3C827DCD51D21EDL);
+    private static String drmLevel; // fixed by the hardware: read once
+
+    ToolsPage(HomeActivity a) {
+        this.a = a;
+        root = new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(Ui.px(Ui.GUTTER), Ui.px(28), Ui.px(Ui.GUTTER), 0);
+        root.addView(Ui.text(a, "Herramientas", 52, Ui.SEMIBOLD, Ui.TEXT));
+
+        LinearLayout cols = new LinearLayout(a);
+        Viewport left = new Viewport(a);
+        buttons = new LinearLayout(a);
+        buttons.setOrientation(LinearLayout.VERTICAL);
+        buttons.setPadding(0, Ui.px(8), 0, Ui.px(80));
+        left.addView(buttons);
+
+        tool("Elegir pantalla de inicio", "TiagoTV Inicio o el de ViewSonic",
+                new Intent(Settings.ACTION_HOME_SETTINGS),
+                Ui.component("com.android.settings", "com.android.settings.Settings$HomeSettingsActivity"));
+        tool("Opciones de desarrollador", "Activa «Depuración USB» para limpiar a fondo desde un ordenador",
+                new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
+                Ui.component("com.android.settings", "com.android.settings.DevelopmentSettings"),
+                Ui.component("com.android.settings", "com.android.settings.Settings$DevelopmentSettingsActivity"));
+        tool("Información del dispositivo", "Si no salen las opciones: pulsa 7 veces «Número de compilación»",
+                new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),
+                Ui.component("com.android.settings", "com.android.settings.Settings$DeviceInfoSettingsActivity"));
+        tool("Ajustes completos de Android", "Los que ViewSonic esconde",
+                Ui.component("com.android.settings", "com.android.settings.Settings"),
+                new Intent(Settings.ACTION_SETTINGS));
+        tool("Todas las apps (Android)", "El gestor de apps original",
+                new Intent(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS),
+                new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
+        tool("Almacenamiento", "Ver qué ocupa espacio", new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
+        tool("Seguridad", "«Orígenes desconocidos», para instalar APKs desde un USB",
+                new Intent(Settings.ACTION_SECURITY_SETTINGS));
+        cols.addView(left, Ui.lp(0, Ui.MATCH, -4, 0, 36, 0));
+        ((LinearLayout.LayoutParams) left.getLayoutParams()).weight = 1;
+
+        ScrollView right = new ScrollView(a);
+        right.setVerticalScrollBarEnabled(false);
+        info = Ui.text(a, "", 22, Ui.REGULAR, Ui.TEXT);
+        info.setLineSpacing(0, 1.2f);
+        info.setPadding(Ui.px(36), Ui.px(30), Ui.px(36), Ui.px(30));
+        info.setBackground(new Shapes.Pill(Ui.CARD, Ui.CARD, Ui.CARD_EDGE, Ui.px(2), 0, 0, Ui.px(20)));
+        right.addView(info);
+        cols.addView(right, Ui.lp(0, Ui.MATCH, 0, 12, 0, 40));
+        ((LinearLayout.LayoutParams) right.getLayoutParams()).weight = 1;
+
+        root.addView(cols, Ui.lp(Ui.MATCH, 0, 0, 22, 0, 0));
+        ((LinearLayout.LayoutParams) cols.getLayoutParams()).weight = 1;
+        Ui.noClip(root, cols, buttons);
+    }
+
+    private void tool(String title, String sub, final Intent... intents) {
+        LinearLayout t = new LinearLayout(a);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(Ui.px(30), Ui.px(20), Ui.px(30), Ui.px(20));
+        Ui.card(t, Ui.LIST, 18, 1.02f);
+        t.addView(Ui.oneLine(a, title, 28, Ui.SEMIBOLD, Ui.TEXT));
+        t.addView(Ui.text(a, sub, 22, Ui.REGULAR, Ui.META), Ui.lp(Ui.WRAP, Ui.WRAP, 0, 4, 0, 0));
+        t.setOnClickListener(x -> Ui.start(a, intents));
+        buttons.addView(t, Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, 10));
+    }
+
+    @Override public View view() {
+        return root;
+    }
+
+    @Override public void show() {
+        info.setText(describe()); // the debugging switches may have changed
+    }
+
+    @Override public View firstFocus() {
+        return buttons.getChildAt(0);
+    }
+
+    private CharSequence describe() {
+        ActivityManager.MemoryInfo mi = Apps.memory(a);
+        StatFs fs = new StatFs(Environment.getDataDirectory().getPath());
+        DisplayMetrics dm = new DisplayMetrics();
+        a.getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+        boolean dev = Settings.Global.getInt(a.getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1;
+        boolean adb = Settings.Global.getInt(a.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
+        String tcp = prop("service.adb.tcp.port");
+        if (tcp.isEmpty()) tcp = prop("persist.adb.tcp.port");
+        boolean network = !tcp.isEmpty() && !tcp.equals("-1") && !tcp.equals("0");
+
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        heading(s, "ESTE PROYECTOR");
+        line(s, "Modelo", Build.MANUFACTURER + " " + Build.MODEL + " (" + Build.DEVICE + ")");
+        line(s, "Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+        line(s, "Chip", Build.HARDWARE + " / " + Build.BOARD + " / "
+                + (Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "?"));
+        line(s, "Firmware", Build.DISPLAY);
+        line(s, "Memoria", Ui.mb(mi.availMem) + " libres de " + Ui.mb(mi.totalMem));
+        line(s, "Espacio", Ui.mb(fs.getAvailableBytes()) + " libres de " + Ui.mb(fs.getTotalBytes()));
+        line(s, "Pantalla", dm.widthPixels + "×" + dm.heightPixels + " a " + dm.densityDpi + " dpi");
+        line(s, "Motor web", webEngine());
+        line(s, "Protección de vídeo", widevine());
+        String original = Apps.originalHomePackage(a);
+        line(s, "Inicio original", original.isEmpty() ? "no encontrado" : original);
+        line(s, "Inicio por defecto", defaultHome());
+        s.append('\n');
+        heading(s, "LIMPIEZA A FONDO (CON ORDENADOR)");
+        line(s, "Opciones de desarrollador", dev ? "activadas" : "ocultas");
+        line(s, "Depuración USB", adb ? "activada" : "desactivada");
+        line(s, "ADB por red", network ? "sí, puerto " + tcp : "no");
+        String verdict = adb && network ? "Se puede limpiar a fondo desde un ordenador en la misma Wi-Fi."
+                : adb ? "Depuración activa, pero solo por cable USB."
+                : "Por ahora, la limpieza se hace desde «Quitar apps».";
+        int start = s.length();
+        s.append(verdict).append("\n\n");
+        s.setSpan(new ForegroundColorSpan(adb ? Ui.GREEN : Ui.TEXT_2), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        start = s.length();
+        s.append("Hazle una foto a esta pantalla y mándasela a Claude.");
+        s.setSpan(new ForegroundColorSpan(Ui.META), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
+    private static void heading(SpannableStringBuilder s, String text) {
+        int start = s.length();
+        s.append(text).append('\n');
+        s.setSpan(new ForegroundColorSpan(Ui.RED), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    private static void line(SpannableStringBuilder s, String key, String value) {
+        int start = s.length();
+        s.append(key).append("   ");
+        s.setSpan(new ForegroundColorSpan(Ui.META), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.append(value).append('\n');
+    }
+
+    private String defaultHome() {
+        ResolveInfo r = a.getPackageManager().resolveActivity(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
+        if (r == null || r.activityInfo == null || "android".equals(r.activityInfo.packageName)) {
+            return "ninguno (pregunta al pulsar Inicio)";
+        }
+        return r.activityInfo.packageName.equals(a.getPackageName()) ? "TiagoTV Inicio" : r.activityInfo.packageName;
+    }
+
+    /**
+     * The WebView that apps built on web pages (71460 TV among them) get. On Android 6 it is fixed by the
+     * firmware and Chrome cannot stand in for it. Read from the package so the launcher never loads WebView.
+     */
+    private String webEngine() {
+        for (String pkg : new String[] {"com.google.android.webview", "com.android.webview"}) {
+            try {
+                PackageInfo i = a.getPackageManager().getPackageInfo(pkg, 0);
+                if (i.applicationInfo != null && !i.applicationInfo.enabled) continue;
+                return "Chromium " + i.versionName + " (" + pkg + ")";
+            } catch (PackageManager.NameNotFoundException e) {
+                // try the next provider
+            }
+        }
+        return "no encontrado";
+    }
+
+    /**
+     * Netflix, Prime and the like pick their quality from the Widevine level: L1 (keys in secure hardware) can
+     * get HD if the service accepts the device, L3 (software only) is held to SD whatever the screen.
+     */
+    private static String widevine() {
+        if (drmLevel != null) return drmLevel;
+        MediaDrm drm = null;
+        try {
+            if (!MediaDrm.isCryptoSchemeSupported(WIDEVINE)) {
+                drmLevel = "sin Widevine: Netflix y Prime no podrán reproducir";
+            } else {
+                drm = new MediaDrm(WIDEVINE);
+                String level = drm.getPropertyString("securityLevel");
+                drmLevel = "Widevine " + level + ("L1".equals(level)
+                        ? ": HD posible si Netflix o Prime aceptan el proyector"
+                        : ": Netflix y Prime, solo en calidad SD");
+            }
+        } catch (Exception e) {
+            drmLevel = "no se pudo leer";
+        } finally {
+            if (drm != null) drm.release();
+        }
+        return drmLevel;
+    }
+
+    /** Reads a system property; android.os.SystemProperties is hidden but readable on Android 6. */
+    private static String prop(String key) {
+        try {
+            Class<?> c = Class.forName("android.os.SystemProperties");
+            Object v = c.getMethod("get", String.class).invoke(null, key);
+            return v == null ? "" : v.toString();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return "";
+        }
+    }
+}
