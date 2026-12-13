@@ -178,8 +178,11 @@ estable: HLS then TS; Normal: TS then HLS; never MSE), the busy retries and
 the stall watch. "Más estable" also builds the player with larger buffers
 (`DefaultLoadControl`: starts with 5 s in, keeps up to 3 min ahead);
 "Normal" uses ExoPlayer's defaults. ExoPlayer keeps that buffer on the
-Java heap (about 144 MiB by default), so on a device whose heap is
-smaller `PlayerHost.targetBufferBytes` caps it at a third of the heap.
+Java heap (about 144 MiB by default), so on a smaller device
+`PlayerHost.targetBufferBytes` caps it at a third of the heap and a 24th
+of the device's RAM (about 37 MiB on the ViewSonic M2e, whose 916 MB ran
+out with the default while a film played: the app has `largeHeap`, so
+the heap's third alone did not cap it).
 The renderers fall back to another decoder when the device's first one
 fails to start (`setEnableDecoderFallback`).
 

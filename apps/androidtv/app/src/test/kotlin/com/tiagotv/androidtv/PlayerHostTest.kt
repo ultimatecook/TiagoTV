@@ -36,4 +36,16 @@ class PlayerHostTest {
         assertEquals((16 * mib).toInt(), PlayerHost.targetBufferBytes(32 * mib))
         assertNull(PlayerHost.targetBufferBytes(512 * mib))
     }
+
+    @Test
+    fun `a device with little RAM caps the buffer at a 24th of it, whatever its heap`() {
+        val mib = 1024L * 1024
+        val m2e = 916_552L * 1024
+        // The M2e: a large heap, 916 MB in all; ExoPlayer's 144 MiB ran it out of memory.
+        assertEquals((m2e / 24).toInt(), PlayerHost.targetBufferBytes(512 * mib, m2e))
+        assertEquals((2048 * mib / 24).toInt(), PlayerHost.targetBufferBytes(512 * mib, 2048 * mib))
+        assertEquals((128 * mib / 3).toInt(), PlayerHost.targetBufferBytes(128 * mib, 2048 * mib))
+        assertEquals((16 * mib).toInt(), PlayerHost.targetBufferBytes(512 * mib, 256 * mib))
+        assertNull(PlayerHost.targetBufferBytes(512 * mib, 4096 * mib))
+    }
 }

@@ -1,5 +1,6 @@
 package com.tiagotv.androidtv
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -264,12 +265,20 @@ class PlayerHost(
 
     private fun loadControlFor(profile: String): LoadControl {
         val builder = DefaultLoadControl.Builder()
-        targetBufferBytes(Runtime.getRuntime().maxMemory())?.let { builder.setTargetBufferBytes(it) }
+        targetBufferBytes(Runtime.getRuntime().maxMemory(), deviceMemoryBytes())?.let { builder.setTargetBufferBytes(it) }
         if (profile == PROFILE_STABLE) {
             // Starts once 5 s are in, keeps up to 3 minutes ahead of a file.
             builder.setBufferDurationsMs(60_000, 180_000, 5_000, 10_000)
         }
         return builder.build()
+    }
+
+    /** The device's whole RAM, or unknown (Long.MAX_VALUE). */
+    private fun deviceMemoryBytes(): Long {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return Long.MAX_VALUE
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        return info.totalMem.takeIf { it > 0 } ?: Long.MAX_VALUE
     }
 
     private fun dataSourceFactory(): DataSource.Factory {
@@ -348,13 +357,16 @@ class PlayerHost(
         private const val SMALLEST_BUFFER_BYTES = 16L * 1024 * 1024
 
         /**
-         * The buffer's ceiling on a small heap (an old box, a projector),
-         * or null to keep ExoPlayer's own: a third of the heap, so the
-         * minutes "Más estable" keeps ahead of a film never fill it.
+         * The buffer's ceiling on a small device (an old box, a projector),
+         * or null to keep ExoPlayer's own: a third of the heap and a 24th
+         * of the device's RAM, so the minutes "Más estable" keeps ahead of
+         * a film never fill either. The RAM's share matters with
+         * `largeHeap`: the ViewSonic M2e (916 MB, the WebView in the same
+         * process) was out of memory with ExoPlayer's 144 MiB.
          */
-        fun targetBufferBytes(maxHeapBytes: Long): Int? {
-            val third = maxHeapBytes / 3
-            return if (third < DEFAULT_BUFFER_BYTES) third.coerceAtLeast(SMALLEST_BUFFER_BYTES).toInt() else null
+        fun targetBufferBytes(maxHeapBytes: Long, deviceMemoryBytes: Long = Long.MAX_VALUE): Int? {
+            val share = minOf(maxHeapBytes / 3, deviceMemoryBytes / 24)
+            return if (share < DEFAULT_BUFFER_BYTES) share.coerceAtLeast(SMALLEST_BUFFER_BYTES).toInt() else null
         }
 
         /** No retry (C.TIME_UNSET) for an HTTP status before the stream started; otherwise `default`. */
