@@ -20,6 +20,8 @@ export interface SetupOptions {
     readonly initial: XtreamCredentials | null;
     readonly onSaved: (credentials: XtreamCredentials) => void;
     readonly save: (credentials: XtreamCredentials) => boolean;
+    /** Told what is about to be tested, so a failed test need not be typed again. */
+    readonly attempt?: (credentials: XtreamCredentials) => void;
     /**
      * Opens the app's own keyboard (ui/text-entry.ts). With it the fields
      * never take the DOM focus, so the system's keyboard stays out: OK on
@@ -263,6 +265,7 @@ export class SetupScreen implements Screen {
             return;
         }
         this.busy = true;
+        this.options.attempt?.(credentials);
         this.say('Probando la cuenta…', 'info');
         const client = new XtreamClient(credentials);
         try {

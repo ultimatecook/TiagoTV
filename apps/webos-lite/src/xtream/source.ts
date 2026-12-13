@@ -9,6 +9,7 @@ import type { XtreamCredentials } from './client';
  */
 const SOURCE_KEY = 'tiagotv-lite:source:v1';
 const PREFS_KEY = 'tiagotv-lite:prefs:v1';
+const DRAFT_KEY = 'tiagotv-lite:source-draft:v1';
 
 export interface Preferences {
     readonly country: string | null;
@@ -41,6 +42,25 @@ export function saveSource(source: XtreamCredentials, to: JsonStore = store): bo
 
 export function forgetSource(from: JsonStore = store): void {
     from.remove(SOURCE_KEY);
+}
+
+/**
+ * What was typed for an account whose test failed (the provider refused
+ * it, the network was down): typing it again with a remote is slow, so
+ * the setup screen starts from it. Kept like the account itself and
+ * forgotten once an account is saved.
+ */
+export function loadDraft(from: JsonStore = store): XtreamCredentials | null {
+    const value = from.read<unknown>(DRAFT_KEY, null);
+    return isCredentials(value) ? value : null;
+}
+
+export function saveDraft(draft: XtreamCredentials, to: JsonStore = store): boolean {
+    return to.write(DRAFT_KEY, { server: draft.server, username: draft.username, password: draft.password });
+}
+
+export function forgetDraft(from: JsonStore = store): void {
+    from.remove(DRAFT_KEY);
 }
 
 export function loadPrefs(from: JsonStore = store): Preferences {

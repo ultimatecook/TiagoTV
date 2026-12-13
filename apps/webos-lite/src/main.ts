@@ -22,7 +22,7 @@ import { textEntry, type TextEntryOptions } from './ui/text-entry';
 import { startApp } from './wiring';
 import { isAccountBusy } from './xtream/account';
 import { TIMEOUTS, XtreamClient, type XtreamCredentials } from './xtream/client';
-import { loadSource, saveSource } from './xtream/source';
+import { forgetDraft, loadDraft, loadSource, saveDraft, saveSource } from './xtream/source';
 
 /**
  * TiagoTV liviano: the TV app's start. It wires the screens (wiring.ts),
@@ -106,7 +106,19 @@ function boot(): void {
     const setup = (initial: XtreamCredentials | null) =>
         new SetupScreen({
             initial,
-            save: saveSource,
+            // Only before there is an account: editing one starts from what works.
+            attempt: (credentials) => {
+                if (!loadSource()) {
+                    saveDraft(credentials);
+                }
+            },
+            save: (credentials) => {
+                const kept = saveSource(credentials);
+                if (kept) {
+                    forgetDraft();
+                }
+                return kept;
+            },
             onSaved: start,
             ...(bridge ? { keyboard: (entry: TextEntryOptions) => stack.push(textEntry(stack, entry)) } : {}),
         });
@@ -214,7 +226,8 @@ function boot(): void {
     if (source) {
         start(source);
     } else {
-        stack.reset(setup(null));
+        // What a failed test left typed, if anything.
+        stack.reset(setup(loadDraft()));
     }
 }
 

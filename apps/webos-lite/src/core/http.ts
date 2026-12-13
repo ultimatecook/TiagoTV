@@ -33,7 +33,9 @@ export type RequestErrorKind = 'http' | 'network' | 'timeout' | 'parse' | 'abort
 export class RequestError extends Error {
     constructor(
         readonly kind: RequestErrorKind,
-        readonly status = 0
+        readonly status = 0,
+        /** What the server said with a refusal (errorDetail), for the viewer. */
+        readonly detail = ''
     ) {
         super(
             kind === 'http'
@@ -129,7 +131,7 @@ function send(
         xhr.onload = () => {
             const text = read(xhr);
             if (xhr.status < 200 || xhr.status >= 300) {
-                finish(new RequestError('http', xhr.status));
+                finish(new RequestError('http', xhr.status, errorDetail(text)));
                 return;
             }
             finish(null, text);
@@ -156,6 +158,25 @@ function send(
             finish(new RequestError('network'));
         }
     });
+}
+
+const DETAIL_LENGTH = 90;
+
+/**
+ * The start of a refusal's body as one line of plain text, so an odd
+ * status (a 512 from the provider's firewall) can be told apart on the
+ * screen. Nothing when it names the account, as the URL does.
+ */
+export function errorDetail(body: string): string {
+    const text = String(body || '')
+        .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!text || /username|password/i.test(text)) {
+        return '';
+    }
+    return text.length > DETAIL_LENGTH ? `${text.slice(0, DETAIL_LENGTH)}…` : text;
 }
 
 /** The short result Diagnóstico lists: ok, timeout, http 500, red, json… */
@@ -195,7 +216,7 @@ export function requestErrorText(error: unknown): string {
         case 'http':
             return error.status === 401 || error.status === 403
                 ? 'El servidor rechazó la cuenta (usuario o contraseña).'
-                : `El servidor respondió con un error (${error.status}).`;
+                : `El servidor respondió con un error (${error.status})${error.detail ? `: «${error.detail}»` : ''}.`;
         default:
             return 'No se pudo conectar con el servidor. Revisá la dirección y la red.';
     }

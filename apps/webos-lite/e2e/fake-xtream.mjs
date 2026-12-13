@@ -9,7 +9,9 @@
  * the most streams ever open at once. `/__busy?on=1` makes every stream
  * refuse (another device holds the connection); `/__stall?on=1` makes live
  * streams send a few seconds and then hold the connection without data
- * (a stalled channel).
+ * (a stalled channel). `/__fail?status=512&body=…` makes player_api.php
+ * answer with that status and body (a firewall's refusal) until
+ * `/__fail?status=0`.
  *
  * A live `.m3u8` is a real HLS playlist over `segment` (an MPEG-TS file),
  * as panels serve it; episodes send `episodeMedia` (two audio tracks)
@@ -104,6 +106,7 @@ export function startFakeXtream({ port = 0, media = null, segment = null, episod
     let busy = false;
     let stall = false;
     let big = false;
+    let fail = null;
     const slow = new Map();
     let base = '';
     const logo = (name) => `${base}/logo/${encodeURIComponent(name)}.svg`;
@@ -270,7 +273,9 @@ export function startFakeXtream({ port = 0, media = null, segment = null, episod
     const server = createServer((req, res) => {
         const url = new URL(req.url, 'http://local');
         const path = url.pathname;
-        if (path === '/player_api.php') {
+        if (path === '/player_api.php' && fail) {
+            send(res, fail.status, fail.body, 'text/html');
+        } else if (path === '/player_api.php') {
             const body = api(url.searchParams);
             const action = url.searchParams.get('action') ?? '';
             const delay = /^get_(vod_streams|series)$/.test(action)
@@ -324,6 +329,10 @@ export function startFakeXtream({ port = 0, media = null, segment = null, episod
                 slow.delete(id);
             }
             send(res, 200, { slow: [...slow.entries()] });
+        } else if (path === '/__fail') {
+            const status = Number(url.searchParams.get('status') ?? 0);
+            fail = status > 0 ? { status, body: url.searchParams.get('body') ?? '' } : null;
+            send(res, 200, { fail });
         } else if (path === '/__big') {
             big = url.searchParams.get('on') === '1';
             send(res, 200, { big });

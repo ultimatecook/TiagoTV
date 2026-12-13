@@ -51,19 +51,21 @@ class MainActivity : Activity() {
         playerView = findViewById(R.id.player)
         webView = findViewById(R.id.web)
         val userAgent = "${WebSettings.getDefaultUserAgent(this)} TiagoTV/${BuildConfig.VERSION_NAME}"
-        playerHost = PlayerHost(this, playerView, userAgent, ::sendEvent, ::keepScreenOn)
+        // The page's name and the device's own, for a provider that refuses one (ProviderIdentity).
+        val identity = ProviderIdentity(userAgent, System.getProperty("http.agent"))
+        playerHost = PlayerHost(this, playerView, identity, ::sendEvent, ::keepScreenOn)
         styleSubtitles()
-        setUpWebView(userAgent)
+        setUpWebView(userAgent, identity)
         hideSystemBars()
         webView.loadUrl(PAGES_URL + WebEngine.startPage(userAgent))
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun setUpWebView(userAgent: String) {
+    private fun setUpWebView(userAgent: String, identity: ProviderIdentity) {
         val assets = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
-        val proxy = ProviderProxy(userAgent)
+        val proxy = ProviderProxy(identity)
         webView.setBackgroundColor(Color.TRANSPARENT)
         webView.settings.apply {
             javaScriptEnabled = true

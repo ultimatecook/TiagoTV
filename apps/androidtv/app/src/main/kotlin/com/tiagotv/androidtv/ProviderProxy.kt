@@ -4,6 +4,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
@@ -26,7 +27,7 @@ import java.net.URLDecoder
  * Only GET and HEAD are proxied (the page sends nothing else); a request
  * that cannot be made returns null and the WebView tries it itself.
  */
-class ProviderProxy(private val defaultUserAgent: String) {
+class ProviderProxy(private val identity: ProviderIdentity) {
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
         val scheme = url.scheme ?: return null
@@ -36,31 +37,60 @@ class ProviderProxy(private val defaultUserAgent: String) {
         if (request.method != "GET" && request.method != "HEAD") {
             return null
         }
-        val target = if (url.host.equals(ASSET_HOST, ignoreCase = true)) {
+        val tunnelled = url.host.equals(ASSET_HOST, ignoreCase = true)
+        val target = if (tunnelled) {
             tunnelTarget(url.path, url.encodedQuery) ?: return null
         } else {
             url.toString()
         }
         return try {
-            fetch(target, request.method, request.requestHeaders, 0)
+            respond(ask(target, request.method, request.requestHeaders))
         } catch (error: IOException) {
-            null
+            if (tunnelled) unreachable() else null
         } catch (error: RuntimeException) {
-            null
+            if (tunnelled) unreachable() else null
         }
     }
 
-    private fun fetch(url: String, method: String, headers: Map<String, String>, redirects: Int): WebResourceResponse {
+    /**
+     * The host's answer to the name it is asked with (ProviderIdentity);
+     * when that is refused, its answer to the other name if that one is
+     * not, and the host keeps that name.
+     */
+    internal fun ask(target: String, method: String, headers: Map<String, String>): HttpURLConnection {
+        val host = URL(target).host
+        val userAgent = identity.userAgent(host)
+        val first = open(target, method, headers, userAgent, 0)
+        if (!ProviderIdentity.refused(first.responseCode)) {
+            return first
+        }
+        val now = System.currentTimeMillis()
+        val other = identity.alternative(host, userAgent, now) ?: return first
+        val second = try {
+            open(target, method, headers, other, 0)
+        } catch (error: IOException) {
+            return first
+        }
+        if (ProviderIdentity.refused(second.responseCode)) {
+            second.disconnect()
+            identity.refuseBoth(host, now)
+            return first
+        }
+        first.disconnect()
+        identity.accept(host, other)
+        return second
+    }
+
+    /** The connection that answered, redirects followed, its status read. */
+    private fun open(url: String, method: String, headers: Map<String, String>, userAgent: String, redirects: Int): HttpURLConnection {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.requestMethod = method
         connection.instanceFollowRedirects = false
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
         connection.useCaches = false
-        var userAgent = defaultUserAgent
         for ((name, value) in headers) {
             when {
-                name.equals("User-Agent", ignoreCase = true) -> userAgent = value
                 DROPPED_REQUEST_HEADERS.any { it.equals(name, ignoreCase = true) } -> Unit
                 name.startsWith("sec-", ignoreCase = true) -> Unit
                 else -> connection.setRequestProperty(name, value)
@@ -70,11 +100,16 @@ class ProviderProxy(private val defaultUserAgent: String) {
         val status = connection.responseCode
         if (status in 300..399 && redirects < MAX_REDIRECTS) {
             val location = connection.getHeaderField("Location")
-            connection.disconnect()
             if (location != null) {
-                return fetch(URL(URL(url), location).toString(), method, headers, redirects + 1)
+                connection.disconnect()
+                return open(URL(URL(url), location).toString(), method, headers, userAgent, redirects + 1)
             }
         }
+        return connection
+    }
+
+    private fun respond(connection: HttpURLConnection): WebResourceResponse {
+        val status = connection.responseCode
         val body = if (status >= 400) connection.errorStream ?: ByteArrayInputStream(ByteArray(0)) else connection.inputStream
         val (mime, charset) = splitContentType(connection.contentType)
         val responseHeaders = LinkedHashMap<String, String>()
@@ -84,6 +119,17 @@ class ProviderProxy(private val defaultUserAgent: String) {
         }
         val reason = connection.responseMessage?.takeIf { it.isNotBlank() } ?: if (status >= 400) "Error" else "OK"
         return WebResourceResponse(mime, charset, status, reason, responseHeaders, body)
+    }
+
+    /**
+     * For a tunnelled request that could not be made: a request that
+     * fails for the page. Left to the WebView (null) it would go out as
+     * it is, the provider's address and account in its URL.
+     */
+    private fun unreachable(): WebResourceResponse = WebResourceResponse("text/plain", "utf-8", FailedStream)
+
+    private object FailedStream : InputStream() {
+        override fun read(): Int = throw IOException("The provider could not be reached")
     }
 
     companion object {
@@ -109,7 +155,7 @@ class ProviderProxy(private val defaultUserAgent: String) {
         private const val READ_TIMEOUT_MS = 100_000
         private const val MAX_REDIRECTS = 5
         private val DROPPED_REQUEST_HEADERS = listOf(
-            "Host", "Connection", "Accept-Encoding", "X-Requested-With", "Origin", "Referer", "Content-Length",
+            "Host", "Connection", "Accept-Encoding", "X-Requested-With", "Origin", "Referer", "Content-Length", "User-Agent",
         )
         private val FORWARDED_RESPONSE_HEADERS = listOf(
             "Cache-Control", "ETag", "Last-Modified", "Expires", "Content-Disposition", "Accept-Ranges", "Content-Range",

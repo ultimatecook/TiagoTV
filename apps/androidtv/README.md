@@ -74,7 +74,21 @@ system log with its whole URL, the account included. The page wraps it
 as `/provider?u=<encoded URL>` on its own origin
 (`setRequestTunnel` in `apps/webos-lite/src/core/http.ts`) and
 `ProviderProxy.tunnelTarget` unwraps it. For the same reason a release
-build drops the page's console messages (`onConsoleMessage`).
+build drops the page's console messages (`onConsoleMessage`), and a
+tunnelled request that cannot be made fails for the page instead of
+being left to the WebView, which would send it out as it is.
+
+Some panels sit behind a firewall that refuses a client by its
+`User-Agent` with a status of its own (a 512 on the ViewSonic M2e). The
+app has two honest names: the page's (the WebView's plus
+`TiagoTV/<version>`) and the device's own (`http.agent`, what Android's
+HTTP stack sends). `ProviderIdentity` asks a host with the page's; a
+refused request (not 401, 404 or 458) is asked once more with the other,
+and the name a host accepted is kept for its next requests and for its
+streams (`PlayerHost` sets it on every request of a playback). A host
+that refuses both is not asked twice again for a minute. The page shows
+the start of a refusal's body beside its status (`errorDetail` in
+`core/http.ts`), so a photo of the setup screen says who refused.
 
 Android before 7.1.1 does not trust Let's Encrypt's roots, so posters
 from `image.tmdb.org` and any panel behind Let's Encrypt would fail
@@ -104,7 +118,10 @@ opens the page's own keyboard (`apps/webos-lite/src/ui/text-entry.ts`):
 arrows and OK type, «Listo» moves to the next field, Back closes it and
 keeps the text. A physical keyboard, or `adb shell input text`, types
 straight into the focused field and OK then moves on. The Activity
-keeps the IME hidden (`windowSoftInputMode`).
+keeps the IME hidden (`windowSoftInputMode`). What was typed for a test
+that failed is kept (`loadDraft` in `apps/webos-lite/src/xtream/source.ts`)
+until an account is saved, so after an update or a restart the screen
+opens filled in, on «Probar y guardar».
 
 ### The playback bridge
 

@@ -206,8 +206,35 @@ async function loginSuite(h) {
         JSON.stringify(fields.focused)
     );
     await press('ArrowDown');
+    // A firewall in front of the panel refuses with a status of its own.
+    const refusal = '<html><body><h1>Access denied</h1><p>Client not allowed</p></body></html>';
+    await fetch(`${panel.url}/__fail?status=512&body=${encodeURIComponent(refusal)}`);
+    await press('Enter');
+    await page.waitForSelector('.setup__status.is-error');
+    const refused = await page.evaluate(() => document.querySelector('.setup__status').textContent);
+    check(
+        'a refusal shows its status and what the server said',
+        refused === 'El servidor respondió con un error (512): «Access denied Client not allowed».',
+        refused
+    );
+    await fetch(`${panel.url}/__fail?status=0`);
+    // The app is closed and opened again (an update): what was typed is still there.
+    await page.reload();
+    await page.waitForSelector('.setup__submit.focused');
+    fields = await setupFields(page);
+    check(
+        'a failed test keeps what was typed for the next start, on «Probar y guardar»',
+        fields.values[0] === `http://${server}` &&
+            fields.values[1] === ACCOUNT.username &&
+            fields.values[2] === ACCOUNT.password,
+        JSON.stringify(fields.values.slice(0, 2))
+    );
     await press('Enter');
     await page.waitForSelector('.setup__status.is-ok');
+    check(
+        'a saved account forgets the draft',
+        await page.evaluate(() => localStorage.getItem('tiagotv-lite:source-draft:v1') === null)
+    );
     await page.waitForSelector('.shell .tab.focused', { timeout: 5000 });
     const wired = await page.evaluate(() => ({
         video: !!document.querySelector('video'),

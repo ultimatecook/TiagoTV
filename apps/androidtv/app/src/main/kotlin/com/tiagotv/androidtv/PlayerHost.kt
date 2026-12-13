@@ -17,6 +17,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -43,7 +44,7 @@ import androidx.media3.ui.PlayerView
 class PlayerHost(
     private val context: Context,
     private val playerView: PlayerView,
-    private val userAgent: String,
+    private val identity: ProviderIdentity,
     private val emit: (String) -> Unit,
     private val keepScreenOn: (Boolean) -> Unit,
 ) {
@@ -55,6 +56,8 @@ class PlayerHost(
     private var ticking = false
     /** After release (the Activity is gone) nothing plays again. */
     private var released = false
+    /** The name the stream's provider accepted from the page; read on the loading threads. */
+    @Volatile private var streamUserAgent = identity.userAgent(null)
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -134,6 +137,7 @@ class PlayerHost(
         stop()
         val player = ensurePlayer()
         readySent = false
+        streamUserAgent = identity.userAgent(hostOf(url))
         // The previous stream's choices do not carry over: no subtitles until the page picks.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverrides()
@@ -270,11 +274,14 @@ class PlayerHost(
 
     private fun dataSourceFactory(): DataSource.Factory {
         val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(userAgent)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)
-        return DefaultDataSource.Factory(context, http)
+        // Every request of a stream (its playlist, segments, redirects) carries the one name.
+        val named = ResolvingDataSource.Factory(http) { spec ->
+            spec.withAdditionalHeaders(mapOf("User-Agent" to streamUserAgent))
+        }
+        return DefaultDataSource.Factory(context, named)
     }
 
     private fun durationOf(player: Player): Double? {
@@ -323,6 +330,13 @@ class PlayerHost(
     }
 
     companion object {
+        /** The host of a stream's address, or null when it has none. */
+        fun hostOf(url: String): String? = try {
+            java.net.URL(url).host.takeIf { it.isNotEmpty() }
+        } catch (error: java.net.MalformedURLException) {
+            null
+        }
+
         const val PROFILE_STABLE = "stable"
         const val PROFILE_NORMAL = "normal"
         private const val TICK_MS = 500L
