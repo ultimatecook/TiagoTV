@@ -4,8 +4,8 @@ import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.media.MediaDrm;
+import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Environment;
@@ -48,9 +48,7 @@ final class ToolsPage implements HomeActivity.Page {
         buttons.setPadding(0, Ui.px(8), 0, Ui.px(80));
         left.addView(buttons);
 
-        tool("Elegir pantalla de inicio", "TiagoTV Inicio o el de ViewSonic",
-                new Intent(Settings.ACTION_HOME_SETTINGS),
-                Ui.component("com.android.settings", "com.android.settings.Settings$HomeSettingsActivity"));
+        card("Elegir pantalla de inicio", "TiagoTV Inicio o el de ViewSonic", x -> chooseHome());
         tool("Opciones de desarrollador", "Activa «Depuración USB» para limpiar a fondo desde un ordenador",
                 new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
                 Ui.component("com.android.settings", "com.android.settings.DevelopmentSettings"),
@@ -86,6 +84,10 @@ final class ToolsPage implements HomeActivity.Page {
     }
 
     private void tool(String title, String sub, final Intent... intents) {
+        card(title, sub, x -> Ui.start(a, intents));
+    }
+
+    private void card(String title, String sub, View.OnClickListener onClick) {
         LinearLayout t = new LinearLayout(a);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER_VERTICAL);
@@ -93,8 +95,32 @@ final class ToolsPage implements HomeActivity.Page {
         Ui.card(t, Ui.LIST, 18, 1.02f);
         t.addView(Ui.oneLine(a, title, 28, Ui.SEMIBOLD, Ui.TEXT));
         t.addView(Ui.text(a, sub, 22, Ui.REGULAR, Ui.META), Ui.lp(Ui.WRAP, Ui.WRAP, 0, 4, 0, 0));
-        t.setOnClickListener(x -> Ui.start(a, intents));
+        t.setOnClickListener(onClick);
         buttons.addView(t, Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, 10));
+    }
+
+    /**
+     * ViewSonic removed Android's Home settings. Without a default home yet, the plain Home intent makes Android
+     * ask, with «Siempre»; with another home chosen, its app page clears that choice.
+     */
+    private void chooseHome() {
+        String current = Apps.defaultHomePackage(a);
+        if (current.equals(a.getPackageName())) {
+            Ui.toast(a, "TiagoTV Inicio ya es tu pantalla de inicio");
+            return;
+        }
+        Intent settings = new Intent(Settings.ACTION_HOME_SETTINGS);
+        Intent page = Ui.component("com.android.settings", "com.android.settings.Settings$HomeSettingsActivity");
+        for (Intent i : new Intent[] {settings, page}) {
+            if (a.getPackageManager().resolveActivity(i, 0) != null && Ui.start(a, i)) return;
+        }
+        if (current.isEmpty()) {
+            Ui.toast(a, "Elige «TiagoTV Inicio» y pulsa «Siempre»");
+            Ui.start(a, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
+        } else {
+            Ui.toast(a, "Pulsa «Borrar valores predeterminados» y luego Inicio en el mando");
+            Ui.start(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + current)));
+        }
     }
 
     @Override public View view() {
@@ -140,8 +166,10 @@ final class ToolsPage implements HomeActivity.Page {
         line(s, "Opciones de desarrollador", dev ? "activadas" : "ocultas");
         line(s, "Depuración USB", adb ? "activada" : "desactivada");
         String ip = wifiAddress();
-        line(s, "ADB por red", !network ? "no" : ip.isEmpty() ? "sí, puerto " + tcp : "sí: adb connect " + ip + ":" + tcp);
-        String verdict = adb && network ? "Se puede limpiar a fondo desde un ordenador en la misma Wi-Fi."
+        line(s, "ADB por red", !network ? "no" : ip.isEmpty() ? "sí, puerto " + tcp + " · sin Wi-Fi ahora"
+                : "sí: adb connect " + ip + ":" + tcp);
+        String verdict = adb && network && ip.isEmpty() ? "Conecta el proyector a la Wi-Fi para usarlo desde el ordenador."
+                : adb && network ? "Se puede limpiar a fondo desde un ordenador en la misma Wi-Fi."
                 : adb ? "Depuración activa, pero solo por cable USB."
                 : "Por ahora, la limpieza se hace desde «Quitar apps».";
         int start = s.length();
@@ -167,12 +195,9 @@ final class ToolsPage implements HomeActivity.Page {
     }
 
     private String defaultHome() {
-        ResolveInfo r = a.getPackageManager().resolveActivity(
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
-        if (r == null || r.activityInfo == null || "android".equals(r.activityInfo.packageName)) {
-            return "ninguno (pregunta al pulsar Inicio)";
-        }
-        return r.activityInfo.packageName.equals(a.getPackageName()) ? "TiagoTV Inicio" : r.activityInfo.packageName;
+        String home = Apps.defaultHomePackage(a);
+        if (home.isEmpty()) return "ninguno (pregunta al pulsar Inicio)";
+        return home.equals(a.getPackageName()) ? "TiagoTV Inicio" : home;
     }
 
     /**
@@ -188,7 +213,7 @@ final class ToolsPage implements HomeActivity.Page {
                 Matcher major = Pattern.compile("^(\\d+)\\.").matcher(version);
                 String verdict = !major.find() ? ""
                         : Integer.parseInt(major.group(1)) >= 53 ? " · suficiente para 71460 TV"
-                        : " · demasiado antiguo para 71460 TV";
+                        : " · 71460 TV usa su versión para motores antiguos";
                 return "Chromium " + version + verdict;
             } catch (PackageManager.NameNotFoundException e) {
                 // try the next provider

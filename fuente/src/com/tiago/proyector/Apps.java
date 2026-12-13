@@ -111,6 +111,14 @@ final class Apps {
         return added;
     }
 
+    /** Who answers the remote's Home: a package, or "" while Android still asks which home to use. */
+    static String defaultHomePackage(Context c) {
+        ResolveInfo r = c.getPackageManager().resolveActivity(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
+        if (r == null || r.activityInfo == null || "android".equals(r.activityInfo.packageName)) return "";
+        return r.activityInfo.packageName;
+    }
+
     /** The projector's own home screen (ViewSonic's), to get back to its inputs and picture menus. */
     static Intent originalHome(Context c) {
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);

@@ -45,7 +45,14 @@ instálalo.
 
 SHA-256 de `TiagoTV-Inicio.apk`:
 
-`2acb6ad6b30accd28eb4b0e46ee21673108c8659ccbd1b559da08197742aaf3b`
+`8cdcc21aaa257195537ae061b10c4c4df9b23eaa20e610adfe6b4055ff570653`
+
+## Pantalla de inicio
+
+ViewSonic quitó la pantalla de Android para elegir el inicio. En TiagoTV Inicio, Herramientas → «Elegir pantalla de
+inicio» hace la misma pregunta de Android: elige **TiagoTV Inicio** y pulsa **Siempre**. Desde la versión 1.2, al
+encender el proyector TiagoTV Inicio se abre solo encima del menú de ViewSonic, salvo que hayas elegido el de ViewSonic
+con «Siempre».
 
 ## Volver atrás
 
