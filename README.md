@@ -36,8 +36,16 @@ Copia `TiagoTV-Inicio.apk` y `71460TV.apk` a un pendrive en FAT32, conéctalo al
 
 ## 71460 TV
 
-`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.3) con la página para WebViews anteriores a Chrome 53:
-el proyector trae Chromium 48 y no se puede actualizar. Desde la 0.1.3:
+`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.4) con la página para WebViews anteriores a Chrome 53:
+el proyector trae Chromium 48 y no se puede actualizar. Desde la 0.1.4:
+
+- Si el servidor del proveedor rechaza a la app (por ejemplo con un error 512), prueba otra vez con el nombre
+  propio del equipo y se queda con el que el servidor acepta, también para reproducir.
+- El mensaje de error muestra lo que contesta el servidor.
+- Lo que escribiste en la cuenta se conserva aunque la prueba falle: al volver a abrir la app solo hay que pulsar
+  «Probar y guardar».
+
+Desde la 0.1.3:
 
 - **Teclado propio.** El teclado del proyector se cerraba al abrirse. Ahora, en la pantalla de la cuenta, OK sobre
   un campo abre un teclado de la app: flechas y OK escriben, «Listo» pasa al campo siguiente, Atrás lo cierra.
@@ -59,9 +67,9 @@ adb install -r ~/Downloads/71460TV.apk
 
 ## Comprobar los archivos
 
-SHA-256 de `71460TV.apk` (0.1.3):
+SHA-256 de `71460TV.apk` (0.1.4):
 
-`15cb726d26dfdee35e7648089a86be56c69706d358db692e1dd7813c8c820946`
+`e6597d579aeb4645a1e9e7148bd8f1f8f66640aa8efb2ae31881da134fb4dfa0`
 
 SHA-256 de `TiagoTV-Inicio.apk` (1.3):
 
