@@ -201,6 +201,19 @@ nord_via() {
     fi
 }
 
+# Cómo es el cifrado del proxy de Nord $1, visto desde la Mac: si acepta
+# TLS 1.2 (el máximo de Android 6) y quién firma su certificado.
+nord_tls() {
+    local out proto issuer
+    if ! command -v openssl > /dev/null 2>&1; then
+        return 0
+    fi
+    out=$(openssl s_client -connect "${NORD_TLS_ADDR:-$1:89}" -servername "$1" -tls1_2 -showcerts < /dev/null 2>&1 | head -200)
+    proto=$(printf '%s\n' "$out" | sed -n 's/^ *Protocol *: *//p' | head -1)
+    issuer=$(printf '%s\n' "$out" | sed -n 's/^ *[0-9]* *i: *//p' | tail -1 | cut -c1-120)
+    say "  Cifrado de $1 con TLS 1.2: ${proto:-no acepta}; certificado de: ${issuer:-?}"
+}
+
 nord_setup() {
     local host first='' tried=0
     step "NordVPN"
@@ -219,6 +232,7 @@ nord_setup() {
         case "$RESULT" in
             entra)
                 NORD_HOST="$host"
+                nord_tls "$host"
                 return 0
                 ;;
             nord)
@@ -233,6 +247,7 @@ nord_setup() {
         fi
     done
     NORD_HOST="$first"
+    nord_tls "$first"
     say "  Con NordVPN tampoco entró desde la Mac; igual lo pongo en el proyector."
     FAILED=1
 }
@@ -493,8 +508,13 @@ nord_on() {
     answer=$(dev shell am broadcast -n "$TV/.ExitReceiver" -a com.tiagotv.androidtv.NORD \
         --es user "$NORD_USER" --es pass "$NORD_PASS" --es host "$NORD_HOST" 2>&1 | tr -d '\r')
     case "$answer" in
+        *"prueba: falla"*)
+            say "NordVPN puesto en 71460 TV, PERO desde el proyector no conecta:"
+            say "  $(printf '%s' "$answer" | sed -n 's/.*data="\(.*\)".*/\1/p')"
+            FAILED=1
+            ;;
         *"nord: on"*)
-            say "NordVPN puesto en 71460 TV: sale por $(printf '%s' "$answer" | sed -n 's/.*nord: on \([^"]*\).*/\1/p')"
+            say "NordVPN puesto en 71460 TV: $(printf '%s' "$answer" | sed -n 's/.*data="nord: on \(.*\)".*/\1/p')"
             ;;
         *)
             say "71460 TV no aceptó NordVPN: ¿quedó la versión 0.1.5?"
@@ -534,7 +554,9 @@ report() {
         fi
         if [ $gap -gt 3600 ]; then
             say "OJO: la fecha del proyector está mal: $(dev shell date 2> /dev/null | tr -d '\r')"
-            say "Con la fecha mal fallan las conexiones seguras (YouTube, actualizaciones)."
+            say "Con la fecha mal fallan las conexiones seguras (YouTube, NordVPN, actualizaciones)."
+            dev shell settings put global auto_time 1 > /dev/null 2>&1
+            say "Le activé la fecha automática; si sigue mal, ponela a mano en Ajustes > Fecha y hora."
         else
             say "Fecha y hora del proyector: bien."
         fi
