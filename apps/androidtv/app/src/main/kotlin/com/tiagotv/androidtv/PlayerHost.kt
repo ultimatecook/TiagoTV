@@ -1,6 +1,5 @@
 package com.tiagotv.androidtv
 
-import android.app.ActivityManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -265,7 +264,7 @@ class PlayerHost(
 
     private fun loadControlFor(profile: String): LoadControl {
         val builder = DefaultLoadControl.Builder()
-        targetBufferBytes(Runtime.getRuntime().maxMemory(), deviceMemoryBytes())?.let { builder.setTargetBufferBytes(it) }
+        targetBufferBytes(Runtime.getRuntime().maxMemory(), DeviceMemory.totalBytes(context))?.let { builder.setTargetBufferBytes(it) }
         if (profile == PROFILE_STABLE) {
             // Starts once 5 s are in, keeps up to 3 minutes ahead of a file.
             builder.setBufferDurationsMs(60_000, 180_000, 5_000, 10_000)
@@ -274,13 +273,6 @@ class PlayerHost(
     }
 
     /** The device's whole RAM, or unknown (Long.MAX_VALUE). */
-    private fun deviceMemoryBytes(): Long {
-        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return Long.MAX_VALUE
-        val info = ActivityManager.MemoryInfo()
-        manager.getMemoryInfo(info)
-        return info.totalMem.takeIf { it > 0 } ?: Long.MAX_VALUE
-    }
-
     private fun dataSourceFactory(): DataSource.Factory {
         val http = DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(15_000)

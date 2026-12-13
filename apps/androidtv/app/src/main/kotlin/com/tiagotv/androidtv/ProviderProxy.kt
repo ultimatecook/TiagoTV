@@ -1,11 +1,14 @@
 package com.tiagotv.androidtv
 
+import android.util.Log
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import java.io.ByteArrayInputStream
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.MalformedURLException
 import java.net.URL
 import java.net.URLDecoder
 
@@ -26,8 +29,13 @@ import java.net.URLDecoder
  *
  * Only GET and HEAD are proxied (the page sends nothing else); a request
  * that cannot be made returns null and the WebView tries it itself.
+ *
+ * With a `shrinker` (a device with little memory), pictures come back no
+ * larger than the page draws them (PictureShrinker). The system log gets
+ * the size of each large answer and each shrunk picture, never an
+ * address: what the app asked for before Android closed it.
  */
-class ProviderProxy(private val identity: ProviderIdentity) {
+class ProviderProxy(private val identity: ProviderIdentity, private val shrinker: PictureShrinker? = null) {
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
         val scheme = url.scheme ?: return null
@@ -44,7 +52,12 @@ class ProviderProxy(private val identity: ProviderIdentity) {
             url.toString()
         }
         return try {
-            respond(ask(target, request.method, request.requestHeaders))
+            val connection = ask(target, request.method, request.requestHeaders)
+            when {
+                tunnelled -> respond(connection, Counted(bodyOf(connection), requestLabel(target)))
+                shrinker != null && request.method == "GET" -> respondPicture(connection, request.requestHeaders, shrinker)
+                else -> respond(connection)
+            }
         } catch (error: IOException) {
             if (tunnelled) unreachable() else null
         } catch (error: RuntimeException) {
@@ -113,10 +126,13 @@ class ProviderProxy(private val identity: ProviderIdentity) {
         return connection
     }
 
-    private fun respond(connection: HttpURLConnection): WebResourceResponse {
+    private fun bodyOf(connection: HttpURLConnection): InputStream =
+        if (connection.responseCode >= 400) connection.errorStream ?: ByteArrayInputStream(ByteArray(0)) else connection.inputStream
+
+    private fun respond(connection: HttpURLConnection, body: InputStream = bodyOf(connection), mimeType: String? = null): WebResourceResponse {
         val status = connection.responseCode
-        val body = if (status >= 400) connection.errorStream ?: ByteArrayInputStream(ByteArray(0)) else connection.inputStream
-        val (mime, charset) = splitContentType(connection.contentType)
+        val (contentMime, charset) = splitContentType(connection.contentType)
+        val mime = mimeType ?: contentMime
         val responseHeaders = LinkedHashMap<String, String>()
         responseHeaders["Access-Control-Allow-Origin"] = "*"
         for (name in FORWARDED_RESPONSE_HEADERS) {
@@ -124,6 +140,52 @@ class ProviderProxy(private val identity: ProviderIdentity) {
         }
         val reason = connection.responseMessage?.takeIf { it.isNotBlank() } ?: if (status >= 400) "Error" else "OK"
         return WebResourceResponse(mime, charset, status, reason, responseHeaders, body)
+    }
+
+    /** A picture as PictureShrinker leaves it; anything else as it came. */
+    private fun respondPicture(connection: HttpURLConnection, headers: Map<String, String>, shrinker: PictureShrinker): WebResourceResponse {
+        val mime = splitContentType(connection.contentType).first
+        val accept = headers.entries.firstOrNull { it.key.equals("Accept", ignoreCase = true) }?.value
+        if (connection.responseCode != 200 || !isPicture(mime, accept)) {
+            return respond(connection)
+        }
+        val outcome = shrinker.shrink(connection.inputStream, mime)
+        val bytes = outcome.bytes
+        if (bytes == null) {
+            connection.disconnect()
+            val shape = if (outcome.fromWidth > 0) " (${outcome.fromWidth}x${outcome.fromHeight})" else ""
+            Log.i(LOG_TAG, "imagen descartada: demasiado grande$shape")
+            return WebResourceResponse(mime, null, 404, "Too large", mapOf("Access-Control-Allow-Origin" to "*"), ByteArrayInputStream(ByteArray(0)))
+        }
+        if (outcome.shrunk) {
+            Log.i(LOG_TAG, "imagen ${outcome.fromWidth}x${outcome.fromHeight} achicada a ${outcome.width}x${outcome.height} (${size(bytes.size.toLong())})")
+        }
+        return respond(connection, ByteArrayInputStream(bytes), outcome.mime)
+    }
+
+    /** An answer's body that writes its size to the log once read (large ones only). */
+    private class Counted(body: InputStream, private val label: String) : FilterInputStream(body) {
+        private var count = 0L
+        private var logged = false
+
+        override fun read(): Int = super.read().also { if (it >= 0) count++ else done() }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+            super.read(buffer, offset, length).also { if (it > 0) count += it else if (it < 0) done() }
+
+        override fun close() {
+            done()
+            super.close()
+        }
+
+        private fun done() {
+            if (!logged) {
+                logged = true
+                if (count >= LOGGED_BYTES) {
+                    Log.i(LOG_TAG, "pedido $label: ${size(count)}")
+                }
+            }
+        }
     }
 
     /**
@@ -138,6 +200,8 @@ class ProviderProxy(private val identity: ProviderIdentity) {
     }
 
     companion object {
+        /** The app's lines in the system log (apps/androidtv/README.md; memoria.sh reads them). */
+        const val LOG_TAG = "TiagoTV"
         const val ASSET_HOST = "appassets.androidplatform.net"
         /** On the page's origin: the address to fetch is its `u` parameter. */
         const val TUNNEL_PATH = "/provider"
@@ -165,6 +229,42 @@ class ProviderProxy(private val identity: ProviderIdentity) {
         private val FORWARDED_RESPONSE_HEADERS = listOf(
             "Cache-Control", "ETag", "Last-Modified", "Expires", "Content-Disposition", "Accept-Ranges", "Content-Range",
         )
+
+        /** An answer smaller than this is not worth a line in the log. */
+        private const val LOGGED_BYTES = 32L * 1024
+        private val PICTURE_TYPES = listOf("image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp", "image/bmp", "image/x-ms-bmp")
+
+        /**
+         * A picture this can shrink: JPEG, PNG, WebP or BMP (not an
+         * animation or a drawing), or bytes of no stated type the page
+         * asked for as a picture.
+         */
+        fun isPicture(mime: String, accept: String?): Boolean {
+            val type = mime.lowercase()
+            return type in PICTURE_TYPES ||
+                (type.endsWith("/octet-stream") && accept?.trim()?.startsWith("image/", ignoreCase = true) == true)
+        }
+
+        /**
+         * A tunnelled request as the log names it: the panel's file and
+         * its action ("player_api.php get_vod_streams"), never the host,
+         * the account or the other parameters.
+         */
+        fun requestLabel(target: String): String {
+            val url = try {
+                URL(target)
+            } catch (error: MalformedURLException) {
+                return "?"
+            }
+            val file = url.path.orEmpty().substringAfterLast('/').filter { it.isLetterOrDigit() || it in "._-" }.take(40)
+            val action = url.query?.split('&')?.firstOrNull { it.startsWith("action=") }
+                ?.substringAfter('=')?.filter { it.isLetterOrDigit() || it == '_' }?.take(40)
+            return listOf(file.ifEmpty { "/" }, action.orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
+        }
+
+        /** 2.4 MB, 380 KB. */
+        fun size(bytes: Long): String =
+            if (bytes >= 1024 * 1024) String.format(java.util.Locale.ROOT, "%.1f MB", bytes / 1048576.0) else "${bytes / 1024} KB"
 
         /** "application/json; charset=utf-8" → ("application/json", "utf-8"); text gets UTF-8 by default. */
         fun splitContentType(contentType: String?): Pair<String, String?> {

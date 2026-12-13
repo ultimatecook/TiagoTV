@@ -62,7 +62,24 @@ GET/HEAD the page makes (`shouldInterceptRequest`), performs it with
 `HttpURLConnection` on the WebView's worker thread (the page's own
 `User-Agent`, redirects followed, long read timeout) and hands the answer
 back with `Access-Control-Allow-Origin: *`. Mixed content is allowed for
-the same reason. Nothing is logged or cached: the URLs carry the account.
+the same reason. Nothing is cached and no URL is logged: the URLs carry
+the account. The system log (tag `TiagoTV`) gets only sizes: each tunnelled
+answer of 32 KB or more as the panel's file and action
+(`player_api.php get_vod_streams: 3.1 MB`, `ProviderProxy.requestLabel`),
+each shrunk picture, the device's memory at start and Android's
+`onTrimMemory` calls, so `memoria.sh` (m2e branch) shows what the app
+asked for before Android closed it.
+
+On a device with less than 1.5 GB of RAM (`PictureShrinker.wanted`; the
+ViewSonic M2e has 0.9 GB) pictures come back no larger than the page draws
+them. Chromium decodes every picture in full and the page loads four at a
+time, so a provider's 4K backdrops or 3000-pixel logos (25–35 MB each
+decoded) were enough for Android to close the app while it browsed the
+menu. `PictureShrinker` reads a JPEG, PNG, WebP or BMP (up to 12 MB) and,
+past its budget (a wide picture: TMDB's w1280, 1280×720 pixels; any other:
+a w500 poster's 500×750), decodes it smaller and hands it on as JPEG, or
+PNG when it has transparency. Pictures the page already asks at its size
+(`tmdbSized` in `apps/webos-lite`) go on untouched; GIF and SVG too.
 This keeps the web app unchanged (it reaches the panel exactly as it does
 from `file://` on LG) and avoids the deprecated
 `setAllowUniversalAccessFromFileURLs`. The native player makes its own

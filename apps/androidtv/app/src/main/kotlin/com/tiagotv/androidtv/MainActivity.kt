@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -67,7 +68,11 @@ class MainActivity : Activity() {
         val assets = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
-        val proxy = ProviderProxy(identity)
+        val memory = DeviceMemory.totalBytes(this)
+        // On a device with little memory the WebView must not decode a provider's 4K pictures (PictureShrinker).
+        val shrinker = if (PictureShrinker.wanted(memory)) PictureShrinker() else null
+        Log.i(ProviderProxy.LOG_TAG, "memoria del equipo ${memory / (1024 * 1024)} MB; imágenes ${if (shrinker != null) "achicadas" else "como llegan"}")
+        val proxy = ProviderProxy(identity, shrinker)
         webView.setBackgroundColor(Color.TRANSPARENT)
         webView.settings.apply {
             javaScriptEnabled = true
@@ -173,6 +178,12 @@ class MainActivity : Activity() {
     override fun onPause() {
         webView.onPause()
         super.onPause()
+    }
+
+    /** Android running short of memory: a line in the log, before it closes anything (memoria.sh). */
+    override fun onTrimMemory(level: Int) {
+        Log.i(ProviderProxy.LOG_TAG, "el sistema pide memoria (nivel $level)")
+        super.onTrimMemory(level)
     }
 
     /** In the background (the TV's Home): the stream must not keep the account's connection. */
