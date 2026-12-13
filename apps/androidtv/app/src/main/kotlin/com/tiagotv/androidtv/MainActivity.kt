@@ -22,7 +22,8 @@ import androidx.media3.ui.SubtitleView
 import androidx.webkit.WebViewAssetLoader
 
 /**
- * TiagoTV for Android TV: the web app from apps/webos-lite (assets/www)
+ * TiagoTV for Android TV: the web app from apps/webos-lite (assets/www;
+ * its ES5 page on WebViews older than Chrome 53, see WebEngine)
  * in a transparent WebView over the native player (PlayerView). The
  * page draws everything (the Home, the OSD, the menus) and plays through
  * window.TiagoTVNative (NativeBridge → PlayerHost); the provider's
@@ -49,7 +50,7 @@ class MainActivity : Activity() {
         styleSubtitles()
         setUpWebView(userAgent)
         hideSystemBars()
-        webView.loadUrl(START_URL)
+        webView.loadUrl(PAGES_URL + WebEngine.startPage(userAgent))
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -173,6 +174,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val BRIDGE_NAME = "TiagoTVNative"
-        private const val START_URL = "https://${ProviderProxy.ASSET_HOST}/assets/www/index.html"
+        private const val PAGES_URL = "https://${ProviderProxy.ASSET_HOST}/assets/www/"
     }
 }

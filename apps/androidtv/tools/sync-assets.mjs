@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Builds TiagoTV liviano (apps/webos-lite/tools/build.mjs, with its TV
- * gates) and copies the result into the Android app's assets
+ * gates and the ES5 page for WebViews older than Chrome 53, --legacy)
+ * and copies the result into the Android app's assets
  * (app/src/main/assets/www), which the WebView serves from
  * https://appassets.androidplatform.net/assets/www/. Run before every
  * Gradle build; the copy is not committed (.gitignore).
@@ -27,7 +28,7 @@ export const WWW = join(
 );
 
 export async function syncAssets({ dev = false } = {}) {
-    const result = await build({ dev });
+    const result = await build({ dev, legacy: true });
     if (result.problems.length > 0) {
         throw new Error(`TV gates failed:\n${formatProblems(result.problems)}`);
     }

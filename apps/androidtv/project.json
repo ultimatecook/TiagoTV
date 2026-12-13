@@ -38,6 +38,11 @@
             "options": {
                 "command": "node apps/webos-lite/e2e/smoke-android.mjs",
                 "cwd": "{workspaceRoot}"
+            },
+            "configurations": {
+                "legacy": {
+                    "command": "node apps/webos-lite/tools/build.mjs --legacy && node apps/webos-lite/e2e/smoke-android.mjs --legacy"
+                }
             }
         }
     }

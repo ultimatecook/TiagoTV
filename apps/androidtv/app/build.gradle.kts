@@ -25,7 +25,9 @@ android {
 
     defaultConfig {
         applicationId = "com.tiagotv.androidtv"
-        minSdk = 28
+        // Android 6: sets without Google Play keep their 2016 WebView;
+        // they get the page's ES5 build (WebEngine, index-legacy.html).
+        minSdk = 23
         targetSdk = 34
         versionName = versionFile.getProperty("versionName")
         versionCode = versionFile.getProperty("versionCode").toInt()

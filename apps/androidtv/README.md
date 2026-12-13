@@ -3,8 +3,10 @@
 A sideloadable Android TV app (package `com.tiagotv.androidtv`, "TiagoTV")
 that shows TiagoTV liviano, the TV app in [`apps/webos-lite`](../webos-lite),
 and plays its streams in a native player. Built for a Hisense PX1-PRO
-projector running Android TV; it works from Android 9 (API 28) up with a
-Play-Store-updated WebView. The Spanish install guide for the viewer is
+projector running Android TV; it works from Android 6 (API 23) up. A
+WebView older than Chrome 53 that cannot be updated (Android 6 without
+Google Play, such as the ViewSonic M2e projector's Chromium 48) gets the
+page's ES5 build (see "The page on old WebViews"). The Spanish install guide for the viewer is
 [`docs/tiagotv-androidtv-instalar.md`](../../docs/tiagotv-androidtv-instalar.md).
 
 ## Architecture
@@ -22,6 +24,22 @@ One Activity (`MainActivity`) with two views on top of each other:
   in the app's data. While a stream plays, the page clears its own
   backgrounds (`html.is-native-video`, `player.css`) and the native picture
   shows through; the page's OSD, menus and dialogs draw over it.
+
+### The page on old WebViews
+
+The page is built for Chrome 53 (LG webOS 4). Chrome 48 lacks
+destructuring, default parameters, `let`/`const` and classes outside
+strict mode and CSS custom properties, so `sync-assets.mjs` also builds
+the page's legacy files (`build.mjs --legacy`, `apps/webos-lite/tools/legacy.mjs`):
+`index-legacy.html` with `app-legacy.js` (the same bundle lowered to ES5
+by Babel, with `legacy-polyfills.js` before the usual banner) and
+`app-legacy.css` (the `:root` custom properties inlined). Their gates
+reject anything but ES5, the Chrome 49+ built-ins the page could reach
+and a custom property left over. `WebEngine` reads the WebView's Chrome
+version from its user agent and loads `index-legacy.html` below 53, so a
+WebView that is updated gets the normal page; `WebEngineTest` covers the
+choice. `pnpm nx smoke androidtv -c legacy` runs the bridge smoke on the
+legacy page with `legacy-shim.js` removing what Chrome 44–48 lacks.
 
 ### The page's size
 
@@ -110,6 +128,7 @@ pnpm nx build androidtv                # web bundle → assets, then assembleRel
 pnpm nx build androidtv -c debug       # assembleDebug
 pnpm nx test androidtv                 # Kotlin unit tests (keys, events, proxy)
 pnpm nx smoke androidtv                # the page's bridge, with a fake bridge in Chromium
+pnpm nx smoke androidtv -c legacy      # the same on the ES5 page for old WebViews
 node apps/androidtv/tools/sync-assets.mjs   # only the web bundle into app/src/main/assets/www
 ```
 
@@ -117,7 +136,8 @@ node apps/androidtv/tools/sync-assets.mjs   # only the web bundle into app/src/m
 `app/build/outputs/apk/<variant>/`. The version is in
 `version.properties` (`versionName`, `versionCode`): raise both for every
 release. The web app itself is gated for the LG TV (Chrome 53) by its
-build; the Android WebView is far newer, so nothing is gated here.
+build, and its legacy files for Chrome 48 (above); nothing else is gated
+here.
 
 ## Signing and releases
 
@@ -142,8 +162,11 @@ from the environment. Never commit a keystore or a password.
 
 ## Not proven here
 
-The emulator needs KVM, which the build machines lack, so these wait for
-the projector itself: the WebView actually transparent over the
+An Android 6 emulator without KVM (Chromium 44 WebView) has run the
+legacy page: setup, the Home, a series' detail and an episode (VP8) in
+the native player under the page's subtitles, and Back. Its software
+H.264 decoder crashes on a CPU without SSE4.2, so live MPEG-TS was not
+played there. These wait for a real device: the WebView actually transparent over the
 `SurfaceView` (if the picture does not show, switch `app:surface_type` to
 `texture_view` in `activity_main.xml`), the TV launcher's banner, the IME on
 the setup fields, and the device's codecs for the providers' MKV audio

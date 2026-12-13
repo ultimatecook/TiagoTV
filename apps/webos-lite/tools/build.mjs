@@ -5,9 +5,11 @@
  * images, the vendored mpegts.js and the webOS appinfo.json, then runs the
  * TV gates (gates.mjs) over the result.
  *
- *   node apps/webos-lite/tools/build.mjs [--dev] [--out <dir>]
+ *   node apps/webos-lite/tools/build.mjs [--dev] [--legacy] [--out <dir>]
  *
  * --dev skips minification and inlines a source map (for ares-inspect).
+ * --legacy adds the ES5 page for Android WebViews older than Chrome 53
+ * (index-legacy.html, see legacy.mjs); the Android build asks for it.
  */
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -15,6 +17,14 @@ import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { pureLibsPlugin } from './esbuild-pure-libs.mjs';
 import { checkBuild, formatProblems } from './gates.mjs';
+import {
+    checkLegacyBuild,
+    flattenCustomProperties,
+    LEGACY_FILES,
+    legacyHtml,
+    lowerScript,
+    readLegacyPolyfills,
+} from './legacy.mjs';
 import { lowerRegexes } from './lower-regex.mjs';
 import { checkStrings } from './strings-check.mjs';
 import { webosVersion } from './webos-version.mjs';
@@ -110,7 +120,7 @@ function readVersion() {
     return JSON.parse(readFileSync(join(APP, 'webos', 'appinfo.json'), 'utf8')).version;
 }
 
-async function bundleScript({ dev, version, polyfills }) {
+async function bundleScript({ dev, version, polyfills, legacy = false }) {
     const result = await esbuild.build({
         absWorkingDir: ROOT,
         entryPoints: [join(SRC, 'main.ts')],
@@ -128,13 +138,14 @@ async function bundleScript({ dev, version, polyfills }) {
         },
         tsconfig: join(APP, 'tsconfig.app.json'),
         plugins: [pureLibsPlugin()],
-        banner: { js: polyfills.trim() },
+        // The legacy script gets its banner after Babel (legacyScript).
+        banner: { js: legacy ? '' : polyfills.trim() },
         define: {
             __APP_VERSION__: JSON.stringify(version),
             __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
         },
-        minify: !dev,
-        sourcemap: dev ? 'inline' : false,
+        minify: !dev && !legacy,
+        sourcemap: dev && !legacy ? 'inline' : false,
         legalComments: 'none',
         logLevel: 'warning',
         metafile: true,
@@ -144,19 +155,47 @@ async function bundleScript({ dev, version, polyfills }) {
     return { code: lowered.code, regexes: lowered.count, meta: result.metafile };
 }
 
-async function bundleStyles(dev) {
-    const css = STYLES.map((name) =>
+/** The legacy page's script: both banners, then the bundle in ES5. */
+async function legacyScript({ dev, version, polyfills, banner }) {
+    const bundle = await bundleScript({ dev, version, polyfills, legacy: true });
+    return `${banner}\n${await lowerScript(bundle.code, { dev })}`;
+}
+
+function readStyles() {
+    return STYLES.map((name) =>
         readFileSync(join(SRC, 'styles', name), 'utf8')
     ).join('\n');
+}
+
+async function bundleStyles(dev, css = readStyles(), target = 'chrome53') {
     const result = await esbuild.transform(css, {
         loader: 'css',
-        target: ['chrome53'],
+        target: [target],
         minify: !dev,
     });
     return result.code;
 }
 
-export async function build({ dev = false, out = join(ROOT, 'dist', 'webos-lite') } = {}) {
+/** index-legacy.html and its script and stylesheet, then their gates. */
+async function buildLegacy({ dev, version, polyfills, out, html }) {
+    const banner = `${readLegacyPolyfills(SRC)}\n${polyfills.trim()}`;
+    writeFileSync(
+        join(out, LEGACY_FILES.script),
+        await legacyScript({ dev, version, polyfills, banner })
+    );
+    writeFileSync(
+        join(out, LEGACY_FILES.styles),
+        await bundleStyles(dev, flattenCustomProperties(readStyles()), 'chrome44')
+    );
+    writeFileSync(join(out, LEGACY_FILES.html), legacyHtml(html));
+    return checkLegacyBuild(out, banner, readLegacyPolyfills(SRC));
+}
+
+export async function build({
+    dev = false,
+    legacy = false,
+    out = join(ROOT, 'dist', 'webos-lite'),
+} = {}) {
     const version = webosVersion(readVersion());
     const polyfills = readFileSync(join(SRC, 'polyfills.js'), 'utf8');
     rmSync(out, { recursive: true, force: true });
@@ -165,13 +204,11 @@ export async function build({ dev = false, out = join(ROOT, 'dist', 'webos-lite'
     const script = await bundleScript({ dev, version, polyfills });
     writeFileSync(join(out, 'app.js'), script.code);
     writeFileSync(join(out, 'app.css'), await bundleStyles(dev));
-    writeFileSync(
-        join(out, 'index.html'),
-        readFileSync(join(SRC, 'index.html'), 'utf8').replace(
-            /__APP_VERSION__/g,
-            version
-        )
+    const html = readFileSync(join(SRC, 'index.html'), 'utf8').replace(
+        /__APP_VERSION__/g,
+        version
     );
+    writeFileSync(join(out, 'index.html'), html);
     for (const [dir, name] of FONTS) {
         copy(join(ROOT, dir, name), join(out, 'fonts', name));
     }
@@ -181,6 +218,9 @@ export async function build({ dev = false, out = join(ROOT, 'dist', 'webos-lite'
     copy(join(APP, 'webos', 'appinfo.json'), join(out, 'appinfo.json'));
 
     const problems = checkBuild(out, polyfills).concat(await checkStrings(APP, ROOT));
+    if (legacy) {
+        problems.push(...(await buildLegacy({ dev, version, polyfills, out, html })));
+    }
     const libsBytes = Object.entries(script.meta.outputs)[0][1].inputs;
     const shared = Object.keys(libsBytes).filter((input) => input.startsWith('libs/'));
     return {
@@ -195,9 +235,10 @@ export async function build({ dev = false, out = join(ROOT, 'dist', 'webos-lite'
 
 async function main(args) {
     const dev = args.includes('--dev');
+    const legacy = args.includes('--legacy');
     const outIndex = args.indexOf('--out');
     const out = outIndex >= 0 ? args[outIndex + 1] : undefined;
-    const result = await build({ dev, ...(out ? { out } : {}) });
+    const result = await build({ dev, legacy, ...(out ? { out } : {}) });
     const where = relative(process.cwd(), result.out) || '.';
     if (result.problems.length > 0) {
         console.error(

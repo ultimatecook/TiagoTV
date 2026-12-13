@@ -10,7 +10,11 @@
  * subtitle and audio tracks in the menus beside the provider's files,
  * and Back and exit as the Activity hands them over.
  *
- *   node apps/webos-lite/e2e/smoke-android.mjs [--shots <dir>] [--headed]
+ * --legacy runs the same suites on index-legacy.html (the ES5 page for
+ * WebViews older than Chrome 53; build with `build.mjs --legacy`), with
+ * legacy-shim.js removing what Chrome 44–48 lacks.
+ *
+ *   node apps/webos-lite/e2e/smoke-android.mjs [--shots <dir>] [--headed] [--legacy]
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,6 +36,12 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const DIST = join(ROOT, 'dist', 'webos-lite');
 const FAKE_NATIVE = readFileSync(
     fileURLToPath(new URL('./fake-native.js', import.meta.url)),
+    'utf8'
+);
+const LEGACY = process.argv.includes('--legacy');
+const PAGE = LEGACY ? 'index-legacy.html' : 'index.html';
+const LEGACY_SHIM = readFileSync(
+    fileURLToPath(new URL('./legacy-shim.js', import.meta.url)),
     'utf8'
 );
 
@@ -75,7 +85,7 @@ const backdrop = (h) =>
 
 async function loginSuite(h) {
     const { page, press, check, panel } = h;
-    await page.goto(pathToFileURL(join(DIST, 'index.html')).href);
+    await page.goto(pathToFileURL(join(DIST, PAGE)).href);
     await page.waitForSelector('.setup__input.focused');
     await page.keyboard.type(panel.url.replace('http://', ''));
     await press('Enter');
@@ -363,13 +373,15 @@ async function main() {
         join(ROOT, 'dist', 'webos-lite-smoke-android')
     );
     mkdirSync(shots, { recursive: true });
-    if (!existsSync(join(DIST, 'index.html'))) {
-        throw new Error('Build first: pnpm nx build webos-lite');
+    if (!existsSync(join(DIST, PAGE))) {
+        throw new Error(
+            `Build first: node apps/webos-lite/tools/build.mjs${LEGACY ? ' --legacy' : ''}`
+        );
     }
     const h = await openHarness({
         shots,
         headed: process.argv.includes('--headed'),
-        initScripts: [FAKE_NATIVE],
+        initScripts: LEGACY ? [LEGACY_SHIM, FAKE_NATIVE] : [FAKE_NATIVE],
     });
     try {
         for (const suite of [loginSuite, liveSuite, episodeSuite, keysSuite]) {
