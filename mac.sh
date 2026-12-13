@@ -115,6 +115,27 @@ check_provider() {
 
 # ------------------------------------------------------------------- NordVPN
 
+# Tira lo que ya estaba escrito antes de preguntar: el Enter de más al pegar
+# el comando.
+drain_input() {
+    local junk
+    while IFS= read -r -t 1 junk; do
+        :
+    done
+}
+
+# Lee una línea de la terminal, sin espacios; si llega vacía, pregunta otra vez.
+ask_line() {
+    local answer='' tries=0
+    while [ -z "$answer" ] && [ $tries -lt 3 ]; do
+        say "$1"
+        IFS= read -r answer || break
+        answer=$(printf '%s' "$answer" | tr -d ' \t\r\n')
+        tries=$((tries + 1))
+    done
+    printf '%s' "$answer" > "$WORK/linea"
+}
+
 nord_credentials() {
     if [ -f "$NORD_KEPT" ]; then
         NORD_USER=$(sed -n 1p "$NORD_KEPT")
@@ -122,23 +143,34 @@ nord_credentials() {
     fi
     if [ -z "$NORD_USER" ] || [ -z "$NORD_PASS" ]; then
         say ""
-        say ">>> Pegá el USUARIO de servicio de NordVPN (Cmd + V) y dale Enter:"
-        IFS= read -r NORD_USER
-        say ">>> Pegá la CONTRASEÑA de servicio de NordVPN (Cmd + V) y dale Enter:"
-        IFS= read -r NORD_PASS
-        NORD_USER=$(printf '%s' "$NORD_USER" | tr -d ' \t\r\n')
-        NORD_PASS=$(printf '%s' "$NORD_PASS" | tr -d ' \t\r\n')
+        say "Necesito el usuario y la contraseña de SERVICIO de NordVPN: letras y números,"
+        say "no tu mail. Están en nordaccount.com > NordVPN > Configurar NordVPN manualmente."
+        drain_input
+        ask_line ">>> Pegá el USUARIO de servicio (Cmd + V) y dale Enter:"
+        NORD_USER=$(cat "$WORK/linea")
+        ask_line ">>> Pegá la CONTRASEÑA de servicio (Cmd + V) y dale Enter:"
+        NORD_PASS=$(cat "$WORK/linea")
+        rm -f "$WORK/linea"
     fi
     case "$NORD_USER" in
-        '' | *@*)
-            say "Eso no es el usuario de servicio (si tiene @, es tu mail). Está en Nord Account >"
-            say "NordVPN > Configurar NordVPN manualmente > Credenciales de servicio."
+        *@*)
+            say "Eso es tu mail, no el usuario de servicio. Pegá el comando otra vez."
             rm -f "$NORD_KEPT"
             return 1
             ;;
     esac
-    if [ -z "$NORD_PASS" ] || printf '%s%s' "$NORD_USER" "$NORD_PASS" | grep -q '[^A-Za-z0-9._-]'; then
-        say "La contraseña de servicio no se pegó bien. Pegá el comando otra vez."
+    if [ -z "$NORD_USER" ] || [ -z "$NORD_PASS" ]; then
+        say "No me llegó el usuario o la contraseña de servicio. Pegá el comando otra vez."
+        rm -f "$NORD_KEPT"
+        return 1
+    fi
+    if printf '%s%s' "$NORD_USER" "$NORD_PASS" | grep -q '[^A-Za-z0-9._-]'; then
+        say "El usuario o la contraseña de servicio no se pegaron bien. Pegá el comando otra vez."
+        rm -f "$NORD_KEPT"
+        return 1
+    fi
+    if [ "$NORD_USER" = "$NORD_PASS" ]; then
+        say "Pegaste lo mismo dos veces. Pegá el comando otra vez."
         rm -f "$NORD_KEPT"
         return 1
     fi
