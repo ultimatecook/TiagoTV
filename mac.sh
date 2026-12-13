@@ -180,24 +180,30 @@ nord_credentials() {
     )
 }
 
-# Los proxys https de Nord en España, según su lista (y unos conocidos).
+# Los proxys https de Nord: «nombre IP país» por línea, España primero y
+# después países cercanos, por si el proveedor rechaza los de España.
 nord_hosts() {
-    curl -sS -m 12 -g "$NORD_API/v1/servers/recommendations?filters[servers_technologies][identifier]=proxy_ssl&filters[country_id]=202&limit=5" 2> /dev/null \
-        | grep -o '"hostname" *: *"[^"]*"' | cut -d'"' -f4 | grep -E '^[a-z0-9-]+\.nordvpn\.com$'
-    printf '%s\n' es175.nordvpn.com es173.nordvpn.com
+    local entry country name
+    for entry in 202:España 172:Portugal 74:Francia 153:Países_Bajos 81:Alemania; do
+        country="${entry%%:*}"
+        name="${entry#*:}"
+        curl -sS -m 12 -g "$NORD_API/v1/servers/recommendations?filters[servers_technologies][identifier]=proxy_ssl&filters[country_id]=$country&limit=2" 2> /dev/null \
+            | tr ',{}' '\n\n\n' | grep -E '^"(hostname|station)" *:' | tr -d '" ' \
+            | awk -F: -v c="$name" '$1 == "station" {ip = $2} $1 == "hostname" {h = $2} h != "" && ip != "" {print h, ip, c; h = ""; ip = ""}' \
+            | grep -E '^[a-z0-9-]+\.nordvpn\.com [0-9.]+ '
+    done
 }
 
-# Opciones de curl para salir por el proxy de Nord $1; la contraseña va por
-# la entrada, no en la línea de comandos.
+# Opciones de curl para salir por el proxy de Nord $1 (IP $2). Su
+# certificado es para *.proxy.nordvpn.com: se le habla con ese nombre y su
+# IP. La contraseña va en un archivo, no en la línea de comandos.
 nord_via() {
+    local name="${1%%.*}.proxy.nordvpn.com"
     printf 'proxy-user = "%s:%s"\n' "$NORD_USER" "$NORD_PASS" > "$WORK/nord.cfg"
     # --noproxy '': ni una excepción del sistema (no_proxy) se salta a Nord.
-    NORD_OPTS=(-K "$WORK/nord.cfg" --noproxy '' -x "https://$1:89")
+    NORD_OPTS=(-K "$WORK/nord.cfg" --noproxy '' -x "https://$name:89" --resolve "$name:89:$2")
     if [ -n "${NORD_CACERT:-}" ]; then
         NORD_OPTS+=(--proxy-cacert "$NORD_CACERT")
-    fi
-    if [ -n "${NORD_RESOLVE:-}" ]; then
-        NORD_OPTS+=(--resolve "$NORD_RESOLVE")
     fi
 }
 
@@ -218,24 +224,32 @@ nord_tls() {
 }
 
 nord_setup() {
-    local host first='' tried=0
+    local host ip country first='' lastcountry='' tries=0
     step "NordVPN"
     nord_credentials || return 1
-    for host in $(nord_hosts | awk '!seen[$0]++'); do
+    if ! curl -V 2> /dev/null | grep -q 'HTTPS-proxy'; then
+        say "  (esta Mac no puede probar Nord: lo pruebo en el proyector)"
+    fi
+    while read -r host ip country; do
+        if [ -z "$host" ]; then
+            continue
+        fi
         if [ -z "$first" ]; then
             first="$host"
+            nord_tls "$host"
         fi
-        if ! curl -V 2> /dev/null | grep -q 'HTTPS-proxy'; then
-            say "  (esta Mac no puede probar Nord: lo pruebo en el proyector)"
-            break
+        # Uno por país alcanza, salvo que no conteste.
+        if [ "$country" = "$lastcountry" ] && [ "$RESULT" != nada ]; then
+            continue
         fi
-        nord_via "$host"
-        ask_provider "Por NordVPN ($host)" "${NORD_OPTS[@]}"
+        lastcountry="$country"
+        nord_via "$host" "$ip"
+        ask_provider "Por NordVPN $(printf '%s' "$country" | tr '_' ' ') ($host)" "${NORD_OPTS[@]}" < /dev/null
         rm -f "$WORK/nord.cfg"
         case "$RESULT" in
             entra)
                 NORD_HOST="$host"
-                nord_tls "$host"
+                say "  → La cuenta entra por NordVPN $(printf '%s' "$country" | tr '_' ' '): pongo ese servidor en el proyector."
                 return 0
                 ;;
             nord)
@@ -244,14 +258,17 @@ nord_setup() {
                 return 1
                 ;;
         esac
-        tried=$((tried + 1))
-        if [ $tried -ge 3 ]; then
+        tries=$((tries + 1))
+        if [ $tries -ge 8 ]; then
             break
         fi
-    done
+    done < <(nord_hosts)
     NORD_HOST="$first"
-    nord_tls "$first"
-    say "  Con NordVPN tampoco entró desde la Mac; igual lo pongo en el proyector."
+    if [ -z "$first" ]; then
+        say "  No pude bajar la lista de servidores de NordVPN: lo pruebo en el proyector."
+        return 0
+    fi
+    say "  → La cuenta no entró por NordVPN en ningún país probado."
     FAILED=1
 }
 

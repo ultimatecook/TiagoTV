@@ -33,7 +33,8 @@ curl -fsSL https://github.com/ultimatecook/tiagotv/raw/m2e/mac.sh -o /tmp/tiagot
 Para que además escriba la cuenta de 71460 TV, añade al final el servidor, el usuario y la contraseña, separados
 por espacios. Si el proveedor rechaza la red de casa (error 512), añade también `nord`: pide una vez el usuario y la
 contraseña de servicio de NordVPN (Nord Account → NordVPN → Configurar NordVPN manualmente), prueba la cuenta por
-NordVPN desde la Mac y deja 71460 TV saliendo por NordVPN (solo esa app). En ese caso borra lo guardado en 71460 TV, escribe la cuenta, prueba el servidor desde la Mac y deja
+NordVPN desde la Mac (España primero; si la rechaza, Portugal, Francia, Países Bajos y Alemania) y deja 71460 TV
+saliendo por el primer servidor de Nord que la acepta (solo esa app). En ese caso borra lo guardado en 71460 TV, escribe la cuenta, prueba el servidor desde la Mac y deja
 una captura de la pantalla del proyector en el Escritorio. La cuenta no se guarda en la Mac ni sale en lo que
 imprime.
 
