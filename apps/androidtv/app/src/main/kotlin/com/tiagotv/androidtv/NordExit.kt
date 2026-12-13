@@ -3,14 +3,17 @@ package com.tiagotv.androidtv
 import android.content.Context
 import android.util.Log
 import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
 import java.net.Socket
 import java.net.SocketAddress
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URL
+import java.net.UnknownHostException
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocket
 
@@ -50,6 +53,9 @@ object NordExit {
     @Volatile private var working: String? = null
     @Volatile private var listed: List<String> = emptyList()
     @Volatile private var listedAt = 0L
+    /** Why the last server tried did not answer, for the computer (probe) and the page (ExitRelay's 502). */
+    @Volatile var lastFailure: String = ""
+        private set
 
     /** A Nord server's name, and nothing else: the credentials go only there. */
     fun validHost(host: String?): Boolean = host != null && HOST.matches(host)
@@ -88,7 +94,7 @@ object NordExit {
             return
         }
         try {
-            val started = ExitRelay(NordAccount(user, pass)) { connect(chosen) }
+            val started = ExitRelay(NordAccount(user, pass), { connect(chosen) }, ::reason)
             if (previous == null) {
                 previous = ProxySelector.getDefault()
             }
@@ -107,6 +113,7 @@ object NordExit {
                 return open(host).also { working = host }
             } catch (error: IOException) {
                 last = error
+                lastFailure = "$host: ${technical(error)}"
             }
         }
         throw last ?: IOException("No NordVPN server")
@@ -136,6 +143,46 @@ object NordExit {
     } catch (error: IOException) {
         emptyList()
     }
+
+    /**
+     * Opens one connection to the server it would use now and says how it
+     * went, in words for the computer that set it (ExitReceiver): never the
+     * credentials. Off the main thread.
+     */
+    fun probe(context: Context): String {
+        val prefs = prefs(context)
+        if (prefs.getString("user", null).isNullOrEmpty()) {
+            return "off"
+        }
+        val host = working ?: prefs.getString("host", null)?.takeIf(::validHost) ?: KNOWN.first()
+        return try {
+            open(host).close()
+            "ok $host"
+        } catch (error: IOException) {
+            "falla $host: ${reason(error)} [${technical(error)}]"
+        }
+    }
+
+    /** What went wrong, in the page's words. */
+    fun reason(error: Throwable): String {
+        val text = technical(error)
+        return when {
+            "NotYetValid" in text || "xpired" in text -> "su certificado no vale con la fecha del proyector"
+            "Trust anchor" in text || "CertPath" in text -> "Android 6 no reconoce su certificado"
+            "is not for" in text -> "el certificado es de otro servidor"
+            error is UnknownHostException -> "no se encuentra el servidor"
+            error is SocketTimeoutException -> "el servidor no contesta"
+            error is ConnectException -> "el servidor rechaza la conexión"
+            "SSL" in text || "TLS" in text || "handshake" in text -> "no se pudo cifrar la conexión"
+            else -> "error de red"
+        }
+    }
+
+    /** The exception chain, short: class names and messages (no credentials ever reach them). */
+    fun technical(error: Throwable): String =
+        generateSequence(error) { it.cause }.take(4)
+            .joinToString(" / ") { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }
+            .take(240)
 
     /** The server names in Nord's list (its JSON), in its order. */
     fun hostsIn(body: String): List<String> =

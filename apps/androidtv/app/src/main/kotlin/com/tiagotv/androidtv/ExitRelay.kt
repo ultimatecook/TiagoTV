@@ -32,6 +32,7 @@ data class NordAccount(val user: String, val pass: String) {
 class ExitRelay(
     private val account: NordAccount,
     private val connect: () -> Socket,
+    private val reason: (Throwable) -> String = { "" },
 ) {
     private val server = ServerSocket(0, BACKLOG, InetAddress.getByName("127.0.0.1"))
     @Volatile private var open = true
@@ -70,7 +71,7 @@ class ExitRelay(
                         thread("exit-relay-answer") { copy(connected.getInputStream(), output) { quietly { client.close() } } }
                     }
                 } catch (error: IOException) {
-                    output.write(unreachable())
+                    output.write(unreachable(reason(error)))
                     output.flush()
                     break
                 }
@@ -160,8 +161,8 @@ class ExitRelay(
             }
         }
 
-        fun unreachable(): ByteArray {
-            val body = UNREACHABLE_TEXT.toByteArray(Charsets.UTF_8)
+        fun unreachable(why: String = ""): ByteArray {
+            val body = (if (why.isEmpty()) UNREACHABLE_TEXT else "$UNREACHABLE_TEXT: $why").toByteArray(Charsets.UTF_8)
             val head = "HTTP/1.1 502 Bad Gateway\r\n" +
                 "Content-Type: text/plain; charset=utf-8\r\n" +
                 "Content-Length: ${body.size}\r\n" +

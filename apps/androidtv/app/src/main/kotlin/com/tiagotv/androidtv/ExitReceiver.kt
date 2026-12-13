@@ -13,7 +13,8 @@ import android.content.Intent
  *
  * Without a user and a password it turns it off. Only the shell (adb) and
  * the system may send it: the manifest asks for DUMP, which apps cannot
- * hold. The answer says what is on, never the credentials.
+ * hold. The answer says what is on and how a first connection to the
+ * server went (NordExit.probe), never the credentials.
  */
 class ExitReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -26,7 +27,13 @@ class ExitReceiver : BroadcastReceiver() {
             NordExit.save(context, NordAccount(user, pass), host?.takeIf(NordExit::validHost))
         }
         NordExit.apply(context)
-        setResult(Activity.RESULT_OK, NordExit.describe(context), null)
+        // A first connection to the server, off the main thread: the computer learns whether it works and why not.
+        val pending = goAsync()
+        Thread {
+            val answer = "${NordExit.describe(context)} · prueba: ${NordExit.probe(context)}"
+            pending.setResult(Activity.RESULT_OK, answer, null)
+            pending.finish()
+        }.start()
     }
 
     companion object {

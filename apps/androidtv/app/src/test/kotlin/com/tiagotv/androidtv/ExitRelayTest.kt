@@ -161,6 +161,24 @@ class ExitRelayTest {
     }
 
     @Test
+    fun theReasonNordWasUnreachableIsSaid() {
+        val relay = ExitRelay(account, { throw java.net.ConnectException("refused") }, NordExit::reason).also { relays.add(it) }
+        assertEquals(
+            502 to "${ExitRelay.UNREACHABLE_TEXT}: el servidor rechaza la conexión",
+            get(relay, "http://panel.example/player_api.php"),
+        )
+    }
+
+    @Test
+    fun certificateFailuresAreNamed() {
+        val untrusted = javax.net.ssl.SSLHandshakeException("java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.")
+        assertEquals("Android 6 no reconoce su certificado", NordExit.reason(untrusted))
+        val early = javax.net.ssl.SSLHandshakeException("x").apply { initCause(java.security.cert.CertificateNotYetValidException("not yet")) }
+        assertEquals("su certificado no vale con la fecha del proyector", NordExit.reason(early))
+        assertEquals("el servidor no contesta", NordExit.reason(java.net.SocketTimeoutException("connect timed out")))
+    }
+
+    @Test
     fun theHeadIsReadUpToTheBlankLine() {
         val input = ByteArrayInputStream("GET / HTTP/1.1\r\nHost: a\r\n\r\nrest".toByteArray())
         assertEquals("GET / HTTP/1.1\r\nHost: a\r\n\r\n", String(ExitRelay.readHead(input)!!))
