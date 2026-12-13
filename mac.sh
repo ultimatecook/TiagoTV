@@ -30,6 +30,9 @@ SERVER="${1:-}"
 ACCOUNT="${2:-}"
 SECRET="${3:-}"
 NORD="${4:-}"
+# Como pregunta TiagoTV en la Mac (y 71460 TV desde la 0.1.8): hay paneles
+# que solo dejan entrar a reproductores de IPTV.
+PLAYER_UA='VLC/3.0.18 LibVLC/3.0.18'
 NORD_KEPT="$HOME/.tiagotv-nord"
 NORD_API="${NORD_API:-https://api.nordvpn.com}"
 NORD_USER=''
@@ -64,7 +67,7 @@ provider_url() {
 fetch_account() {
     local body="$1"
     shift
-    curl -sS -L --max-redirs 5 -m 15 -o "$body" -w '%{http_code}' "$@" -G \
+    curl -sS -L --max-redirs 5 -m 15 -A "$PLAYER_UA" -o "$body" -w '%{http_code}' "$@" -G \
         --data-urlencode "username=$ACCOUNT" --data-urlencode "password=$SECRET" \
         "$(provider_url)/player_api.php" 2> /dev/null
 }
@@ -601,7 +604,9 @@ main() {
 
     if [ -n "$SERVER" ]; then
         check_provider
-        if [ -n "$NORD" ]; then
+        if [ -n "$NORD" ] && [ "$RESULT" = entra ]; then
+            say "  → Entra directo: no hace falta NordVPN (se lo saco al proyector)."
+        elif [ -n "$NORD" ]; then
             nord_setup || return 1
         fi
     fi

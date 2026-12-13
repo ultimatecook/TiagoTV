@@ -95,6 +95,7 @@ out "Esta red sale a internet por: ${who:-no se pudo saber}"
 ask "La portada del servidor, sin cuenta" "$URL/"
 ask "El servidor, sin cuenta" "$URL/player_api.php"
 account "La cuenta, preguntando como la Mac" "$URL"
+account "La cuenta, preguntando como TiagoTV en la Mac (VLC)" "$URL" -A "VLC/3.0.18 LibVLC/3.0.18"
 account "La cuenta, preguntando como la app" "$URL" -A "Mozilla/5.0 (Linux; Android 6.0; M2e Build/MRA58K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/48.0.2564.106 Safari/537.36 TiagoTV/0.1.4"
 account "La cuenta, preguntando como el proyector" "$URL" -A "Dalvik/2.1.0 (Linux; U; Android 6.0; M2e Build/MRA58K)"
 case "$URL" in
