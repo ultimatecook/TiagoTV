@@ -2,7 +2,8 @@
 # TiagoTV desde una Mac, por Wi-Fi: instala o actualiza las apps del proyector
 # y escribe la cuenta de 71460 TV, para no tipearla con el mando.
 #
-#   bash mac.sh                               instala o actualiza
+#   bash mac.sh                               instala o actualiza (y escribe
+#                                             la cuenta de TiagoTV en la Mac)
 #   bash mac.sh SERVIDOR USUARIO CLAVE        además borra lo guardado en
 #                                             71460 TV y escribe esa cuenta
 #   bash mac.sh SERVIDOR USUARIO CLAVE nord   y 71460 TV sale a internet por
@@ -10,7 +11,9 @@
 #                                             rechaza la red de casa)
 #
 # La cuenta solo se usa para probarla contra su servidor y para escribirla en
-# el proyector: no se guarda en la Mac ni aparece en lo que imprime.
+# el proyector: no se guarda en la Mac ni aparece en lo que imprime. Si su
+# servidor no la deja entrar, prueba la que tiene guardada TiagoTV en la Mac
+# (~/.iptvnator, de esta sesión o de otra) y, si esa entra, escribe esa.
 #
 # Con «nord» pide una vez el usuario y la contraseña de servicio de NordVPN
 # (Nord Account > NordVPN > Configurar NordVPN manualmente; no son el mail y
@@ -114,6 +117,91 @@ ask_provider() {
 check_provider() {
     step "El servidor de la cuenta"
     ask_provider "Directo, por tu internet"
+}
+
+# ------------------------------------------------------- TiagoTV en la Mac
+
+# La cuenta que usa TiagoTV en la Mac, en esta sesión o en otra si se puede
+# leer: deja DESK_SERVER, DESK_USER y DESK_PASS. Prefiere la del usuario que
+# se pasó; si no, la última usada. Lee una copia que se borra enseguida y
+# no imprime nada.
+desktop_account() {
+    local db kind server user pass url sep
+    # Un separador que no es espacio: con un tab, las columnas vacías se juntan.
+    sep=$(printf '\037')
+    DESK_SERVER=''
+    DESK_USER=''
+    DESK_PASS=''
+    if ! command -v sqlite3 > /dev/null 2>&1; then
+        return 1
+    fi
+    for db in "$HOME/.iptvnator/databases/iptvnator.db" /Users/*/.iptvnator/databases/iptvnator.db; do
+        if [ ! -r "$db" ]; then
+            continue
+        fi
+        rm -f "$WORK"/tv.db*
+        cp "$db" "$WORK/tv.db" 2> /dev/null || continue
+        if [ -r "$db-wal" ]; then
+            cp "$db-wal" "$WORK/tv.db-wal" 2> /dev/null
+        fi
+        sqlite3 -batch -noheader -separator "$sep" "$WORK/tv.db" \
+            "select type, coalesce(serverUrl, ''), coalesce(username, ''), coalesce(password, ''), coalesce(url, '') from playlists where type in ('xtream', 'm3u-url') order by coalesce(last_usage, '') desc;" \
+            > "$WORK/tv.rows" 2> /dev/null
+        rm -f "$WORK"/tv.db*
+        while IFS="$sep" read -r kind server user pass url; do
+            if [ "$kind" = m3u-url ]; then
+                case "$url" in
+                    http://*/get.php\?* | https://*/get.php\?*) ;;
+                    *) continue ;;
+                esac
+                server="${url%%/get.php*}"
+                user=$(printf '%s' "$url" | sed -n 's/.*[?&]username=\([^&]*\).*/\1/p')
+                pass=$(printf '%s' "$url" | sed -n 's/.*[?&]password=\([^&]*\).*/\1/p')
+            fi
+            if [ -z "$server" ] || [ -z "$user" ] || [ -z "$pass" ]; then
+                continue
+            fi
+            if [ -z "$DESK_SERVER" ] || { [ "$user" = "$ACCOUNT" ] && [ "$DESK_USER" != "$ACCOUNT" ]; }; then
+                DESK_SERVER="${server%/}"
+                DESK_USER="$user"
+                DESK_PASS="$pass"
+            fi
+        done < "$WORK/tv.rows"
+        rm -f "$WORK/tv.rows"
+    done
+    [ -n "$DESK_SERVER" ]
+}
+
+# Prueba la cuenta de TiagoTV en la Mac; si entra, es la que se escribe en
+# el proyector.
+try_desktop() {
+    local server="$SERVER" account="$ACCOUNT" secret="$SECRET" which
+    if [ -n "$SERVER" ] && [ "$DESK_SERVER" = "$(provider_url)" ] && [ "$DESK_USER" = "$ACCOUNT" ] && [ "$DESK_PASS" = "$SECRET" ]; then
+        say "  TiagoTV en la Mac tiene esta misma cuenta, con este mismo servidor."
+        return 1
+    fi
+    if [ -z "$SERVER" ]; then
+        step "El servidor de la cuenta"
+        which="su cuenta"
+    elif [ "$DESK_USER" = "$ACCOUNT" ]; then
+        which="el mismo usuario"
+    else
+        which="otro usuario"
+    fi
+    SERVER="$DESK_SERVER"
+    ACCOUNT="$DESK_USER"
+    SECRET="$DESK_PASS"
+    ask_provider "Como TiagoTV en la Mac ($which, servidor ${DESK_SERVER#*://})"
+    if [ "$RESULT" = entra ]; then
+        say "  → Escribo en el proyector la cuenta de TiagoTV de la Mac."
+        return 0
+    fi
+    if [ -n "$server" ]; then
+        SERVER="$server"
+        ACCOUNT="$account"
+        SECRET="$secret"
+    fi
+    return 1
 }
 
 # ------------------------------------------------------------------- NordVPN
@@ -602,8 +690,14 @@ main() {
             ;;
     esac
 
+    RESULT=''
     if [ -n "$SERVER" ]; then
         check_provider
+    fi
+    if [ "$RESULT" != entra ] && desktop_account; then
+        try_desktop
+    fi
+    if [ -n "$SERVER" ]; then
         if [ -n "$NORD" ] && [ "$RESULT" = entra ]; then
             say "  → Entra directo: no hace falta NordVPN (se lo saco al proyector)."
         elif [ -n "$NORD" ]; then
