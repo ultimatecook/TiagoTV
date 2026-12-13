@@ -18,16 +18,22 @@ Desde TiagoTV Inicio 1.3, con el proyector en el Wi-Fi:
 Lee `versiones.txt` de esta rama (`paquete|versionCode|versión|archivo|sha256|nombre`) y solo instala un archivo
 cuyo SHA-256 coincide. Si dice «la fecha del proyector está mal», pon la fecha y la hora en los ajustes.
 
-## Instalar la primera vez, sin pendrive
+## Desde una Mac, sin pendrive y sin escribir con el mando
 
-1. En el proyector: Ajustes → Seguridad → activa «Orígenes desconocidos».
-2. Abre **Aptoide** e instala **Downloader** (de AFTVnews). Comprueba que el autor sea AFTVnews.
-3. En Downloader escribe esta dirección y acepta instalar:
+Con la Mac y el proyector en el mismo Wi-Fi, en la Terminal:
 
-   `github.com/ultimatecook/tiagotv/raw/m2e/TiagoTV-Inicio.apk`
+```
+curl -fsSL https://github.com/ultimatecook/tiagotv/raw/m2e/mac.sh -o /tmp/tiagotv.sh && bash /tmp/tiagotv.sh
+```
 
-4. Pulsa Inicio en el mando y elige **TiagoTV Inicio** («Solo una vez» para probar, «Siempre» cuando te guste).
-5. En TiagoTV Inicio: Herramientas → «Buscar actualizaciones» instala 71460 TV.
+`mac.sh` baja adb si la Mac no lo tiene, busca el proyector en la red, e instala o actualiza lo que diga
+`versiones.txt` (comprobando el SHA-256). La primera vez el proyector pregunta si permite la depuración: marca
+«Permitir siempre» y acepta con el mando.
+
+Para que además escriba la cuenta de 71460 TV, añade al final el servidor, el usuario y la contraseña, separados
+por espacios. En ese caso borra lo guardado en 71460 TV, escribe la cuenta, prueba el servidor desde la Mac y deja
+una captura de la pantalla del proyector en el Escritorio. La cuenta no se guarda en la Mac ni sale en lo que
+imprime.
 
 ## Instalar con pendrive
 
@@ -56,14 +62,6 @@ Desde la 0.1.3:
 
 Está firmada con una clave de depuración: una versión firmada con otra clave no se instala encima, hay que
 desinstalar antes (y volver a poner el usuario).
-
-Desde un ordenador, con la depuración por red del proyector activada:
-
-```
-curl -L -o ~/Downloads/71460TV.apk https://github.com/ultimatecook/tiagotv/raw/m2e/71460TV.apk
-adb connect 192.168.1.151:5555
-adb install -r ~/Downloads/71460TV.apk
-```
 
 ## Comprobar los archivos
 
