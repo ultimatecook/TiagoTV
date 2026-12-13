@@ -22,6 +22,9 @@ import android.webkit.WebSettings;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.io.File;
+import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -30,7 +33,8 @@ import java.util.regex.Pattern;
 final class ToolsPage implements HomeActivity.Page {
     private final HomeActivity a;
     private final LinearLayout root, buttons;
-    private final TextView info;
+    private final TextView info, updateSub;
+    private boolean updating;
     private static final UUID WIDEVINE = new UUID(0xEDEF8BA979D64ACEL, 0xA3C827DCD51D21EDL);
     private static String drmLevel; // fixed by the hardware: read once
 
@@ -48,6 +52,7 @@ final class ToolsPage implements HomeActivity.Page {
         buttons.setPadding(0, Ui.px(8), 0, Ui.px(80));
         left.addView(buttons);
 
+        updateSub = card("Buscar actualizaciones", "", x -> update());
         card("Elegir pantalla de inicio", "TiagoTV Inicio o el de ViewSonic", x -> chooseHome());
         tool("Opciones de desarrollador", "Activa «Depuración USB» para limpiar a fondo desde un ordenador",
                 new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
@@ -87,16 +92,58 @@ final class ToolsPage implements HomeActivity.Page {
         card(title, sub, x -> Ui.start(a, intents));
     }
 
-    private void card(String title, String sub, View.OnClickListener onClick) {
+    /** Adds a card and returns its second line, for the ones that report progress. */
+    private TextView card(String title, String sub, View.OnClickListener onClick) {
         LinearLayout t = new LinearLayout(a);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(Ui.px(30), Ui.px(20), Ui.px(30), Ui.px(20));
         Ui.card(t, Ui.LIST, 18, 1.02f);
         t.addView(Ui.oneLine(a, title, 28, Ui.SEMIBOLD, Ui.TEXT));
-        t.addView(Ui.text(a, sub, 22, Ui.REGULAR, Ui.META), Ui.lp(Ui.WRAP, Ui.WRAP, 0, 4, 0, 0));
+        TextView second = Ui.text(a, sub, 22, Ui.REGULAR, Ui.META);
+        t.addView(second, Ui.lp(Ui.WRAP, Ui.WRAP, 0, 4, 0, 0));
         t.setOnClickListener(onClick);
         buttons.addView(t, Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, 10));
+        return second;
+    }
+
+    /**
+     * One press: looks for newer versions on the download branch, downloads the first one over Wi-Fi and opens
+     * Android's installer. With more than one pending, the next press takes the next.
+     */
+    private void update() {
+        if (updating) return;
+        updating = true;
+        updateSub.setText("Buscando versiones nuevas…");
+        new Thread(() -> {
+            try {
+                List<Updater.Item> pending = Updater.pending(a, Updater.parse(Updater.fetchList(a)));
+                if (pending.isEmpty()) {
+                    say("Todo al día: " + Updater.installedSummary(a));
+                    return;
+                }
+                Updater.Item item = pending.get(0);
+                String name = item.label + " " + item.versionName;
+                say("Bajando " + name + "…");
+                File apk = Updater.download(a, item, percent -> say("Bajando " + name + "… "
+                        + (percent < 0 ? "" : percent + " %")));
+                String next = pending.size() > 1 ? " Después vuelve a pulsar aquí: queda otra." : "";
+                a.runOnUiThread(() -> {
+                    updateSub.setText("Pulsa «Instalar» en la ventana de Android." + next);
+                    Ui.start(a, Updater.installIntent(apk));
+                });
+            } catch (IOException e) {
+                say("No se pudo: " + Updater.reason(e));
+            } catch (RuntimeException e) {
+                say("No se pudo: " + e.getClass().getSimpleName());
+            } finally {
+                updating = false;
+            }
+        }, "actualizar").start();
+    }
+
+    private void say(String text) {
+        a.runOnUiThread(() -> updateSub.setText(text));
     }
 
     /**
@@ -129,6 +176,7 @@ final class ToolsPage implements HomeActivity.Page {
 
     @Override public void show() {
         info.setText(describe()); // the debugging switches may have changed
+        if (!updating) updateSub.setText("Por Wi-Fi, sin pendrive · " + Updater.installedSummary(a));
     }
 
     @Override public View firstFocus() {
@@ -157,6 +205,7 @@ final class ToolsPage implements HomeActivity.Page {
         line(s, "Espacio", Ui.mb(fs.getAvailableBytes()) + " libres de " + Ui.mb(fs.getTotalBytes()));
         line(s, "Pantalla", dm.widthPixels + "×" + dm.heightPixels + " a " + dm.densityDpi + " dpi");
         line(s, "Motor web", webEngine());
+        line(s, "Versiones", Updater.installedSummary(a));
         line(s, "Protección de vídeo", widevine());
         String original = Apps.originalHomePackage(a);
         line(s, "Inicio original", original.isEmpty() ? "no encontrado" : original);

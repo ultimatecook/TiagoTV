@@ -3,30 +3,22 @@
 Una pantalla de inicio ligera con la estética de TiagoTV para el proyector ViewSonic M2e (Android 6, sin Google
 Play). Trae «Quitar apps», para desactivar lo que sobra, y «Herramientas», con los datos reales del proyector.
 
-Esta rama solo guarda instalables para este proyector y no se actualiza sola. También trae `71460TV.apk`, la app
-de TiagoTV para Android TV compilada para Android 6 (ver «71460 TV» abajo).
+Esta rama solo guarda instalables para este proyector. También trae `71460TV.apk`, la app de TiagoTV para
+Android TV compilada para Android 6 (ver «71460 TV» abajo).
 
-## 71460 TV
+## Actualizar sin pendrive
 
-`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.2) con la página para WebViews anteriores a Chrome 53:
-el proyector trae Chromium 48 y no se puede actualizar. Está firmada con una clave de depuración: una versión
-firmada con otra clave no se instala encima, hay que desinstalar antes (y volver a poner el usuario).
+Desde TiagoTV Inicio 1.3, con el proyector en el Wi-Fi:
 
-Desde el Mac, con la depuración por red del proyector activada:
+1. TiagoTV Inicio → **Herramientas** → **Buscar actualizaciones**.
+2. Si hay una versión nueva de 71460 TV o de TiagoTV Inicio, la baja y abre el instalador de Android: pulsa
+   **Instalar**.
+3. Repite hasta que diga «Todo al día».
 
-```
-curl -L -o ~/Downloads/71460TV.apk https://github.com/ultimatecook/tiagotv/raw/m2e/71460TV.apk
-adb connect 192.168.1.151:5555
-adb install -r ~/Downloads/71460TV.apk
-```
+Lee `versiones.txt` de esta rama (`paquete|versionCode|versión|archivo|sha256|nombre`) y solo instala un archivo
+cuyo SHA-256 coincide. Si dice «la fecha del proyector está mal», pon la fecha y la hora en los ajustes.
 
-Con pendrive: copia `71460TV.apk` al pendrive y ábrelo en **File Management**, como el Inicio.
-
-SHA-256 de `71460TV.apk`:
-
-`04b5ca3d43ab3aa8a6f4f346cda39143daac631577b9c568ce510bfdea4574e6`
-
-## Instalar sin pendrive
+## Instalar la primera vez, sin pendrive
 
 1. En el proyector: Ajustes → Seguridad → activa «Orígenes desconocidos».
 2. Abre **Aptoide** e instala **Downloader** (de AFTVnews). Comprueba que el autor sea AFTVnews.
@@ -35,17 +27,45 @@ SHA-256 de `71460TV.apk`:
    `github.com/ultimatecook/tiagotv/raw/m2e/TiagoTV-Inicio.apk`
 
 4. Pulsa Inicio en el mando y elige **TiagoTV Inicio** («Solo una vez» para probar, «Siempre» cuando te guste).
+5. En TiagoTV Inicio: Herramientas → «Buscar actualizaciones» instala 71460 TV.
 
 ## Instalar con pendrive
 
-Copia `TiagoTV-Inicio.apk` a un pendrive en FAT32, conéctalo al proyector, ábrelo en **File Management** e
-instálalo.
+Copia `TiagoTV-Inicio.apk` y `71460TV.apk` a un pendrive en FAT32, conéctalo al proyector, ábrelos en
+**File Management** e instálalos. Se instalan encima de la versión anterior sin perder nada.
 
-## Comprobar el archivo
+## 71460 TV
 
-SHA-256 de `TiagoTV-Inicio.apk`:
+`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.3) con la página para WebViews anteriores a Chrome 53:
+el proyector trae Chromium 48 y no se puede actualizar. Desde la 0.1.3:
 
-`8cdcc21aaa257195537ae061b10c4c4df9b23eaa20e610adfe6b4055ff570653`
+- **Teclado propio.** El teclado del proyector se cerraba al abrirse. Ahora, en la pantalla de la cuenta, OK sobre
+  un campo abre un teclado de la app: flechas y OK escriben, «Listo» pasa al campo siguiente, Atrás lo cierra.
+- Las carátulas por HTTPS cargan en Android 6 (lleva los certificados raíz que le faltan).
+- El reproductor guarda menos vídeo en memoria en equipos con poca RAM.
+- Aparece también en listas de apps que no son de Android TV.
+- El usuario y la contraseña ya no quedan en el registro del sistema.
+
+Está firmada con una clave de depuración: una versión firmada con otra clave no se instala encima, hay que
+desinstalar antes (y volver a poner el usuario).
+
+Desde un ordenador, con la depuración por red del proyector activada:
+
+```
+curl -L -o ~/Downloads/71460TV.apk https://github.com/ultimatecook/tiagotv/raw/m2e/71460TV.apk
+adb connect 192.168.1.151:5555
+adb install -r ~/Downloads/71460TV.apk
+```
+
+## Comprobar los archivos
+
+SHA-256 de `71460TV.apk` (0.1.3):
+
+`15cb726d26dfdee35e7648089a86be56c69706d358db692e1dd7813c8c820946`
+
+SHA-256 de `TiagoTV-Inicio.apk` (1.3):
+
+`798b0a6c6aef202ca06198b533ecece843916df8cfed0c32c0e27615bb3192ef`
 
 ## Pantalla de inicio
 

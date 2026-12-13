@@ -5,8 +5,12 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
-    <!-- Only for "Limpiar RAM": stops other apps' background processes. No internet permission. -->
+    <!-- Only for Herramientas → «Buscar actualizaciones»: reads versiones.txt and downloads the APKs from the
+         download branch. Nothing else in the launcher uses the network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The projector's Wi-Fi address, shown in Herramientas. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Only for "Limpiar RAM": stops other apps' background processes. -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- Opens TiagoTV Inicio over ViewSonic's menu at power-on (BootReceiver). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
