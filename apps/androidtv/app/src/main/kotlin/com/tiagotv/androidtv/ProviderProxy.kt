@@ -54,8 +54,8 @@ class ProviderProxy(private val identity: ProviderIdentity) {
 
     /**
      * The host's answer to the name it is asked with (ProviderIdentity);
-     * when that is refused, its answer to the other name if that one is
-     * not, and the host keeps that name.
+     * when that is refused, its answer to the first other name it does not
+     * refuse, and the host keeps that name.
      */
     internal fun ask(target: String, method: String, headers: Map<String, String>): HttpURLConnection {
         val host = URL(target).host
@@ -65,20 +65,25 @@ class ProviderProxy(private val identity: ProviderIdentity) {
             return first
         }
         val now = System.currentTimeMillis()
-        val other = identity.alternative(host, userAgent, now) ?: return first
-        val second = try {
-            open(target, method, headers, other, 0)
-        } catch (error: IOException) {
-            return first
+        val others = identity.alternatives(host, userAgent, now)
+        for (other in others) {
+            val next = try {
+                open(target, method, headers, other, 0)
+            } catch (error: IOException) {
+                continue
+            }
+            if (ProviderIdentity.refused(next.responseCode)) {
+                next.disconnect()
+                continue
+            }
+            first.disconnect()
+            identity.accept(host, other)
+            return next
         }
-        if (ProviderIdentity.refused(second.responseCode)) {
-            second.disconnect()
-            identity.refuseBoth(host, now)
-            return first
+        if (others.isNotEmpty()) {
+            identity.refuseAll(host, now)
         }
-        first.disconnect()
-        identity.accept(host, other)
-        return second
+        return first
     }
 
     /** The connection that answered, redirects followed, its status read. */

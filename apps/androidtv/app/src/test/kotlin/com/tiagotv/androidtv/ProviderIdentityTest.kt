@@ -9,7 +9,6 @@ import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -59,32 +58,40 @@ class ProviderIdentityTest {
         server.close()
     }
 
+    private val player = ProviderIdentity.PLAYER
+    private fun names() = ProviderIdentity(listOf(player, page, device))
+
     @Test
-    fun `a host is asked with the page's name until it accepts the other`() {
-        val identity = ProviderIdentity(page, device)
-        assertEquals(page, identity.userAgent("panel.example"))
-        assertEquals(device, identity.alternative("panel.example", page, 0))
-        assertEquals(page, identity.alternative("panel.example", device, 0))
+    fun `a host is asked with the player's name until it accepts another`() {
+        val identity = names()
+        assertEquals(player, identity.userAgent("panel.example"))
+        assertEquals(listOf(page, device), identity.alternatives("panel.example", player, 0))
+        assertEquals(listOf(player, page), identity.alternatives("panel.example", device, 0))
         identity.accept("Panel.Example", device)
         assertEquals(device, identity.userAgent("panel.example"))
-        assertEquals(page, identity.userAgent("other.example"))
-        assertEquals(page, identity.userAgent(null))
+        assertEquals(player, identity.userAgent("other.example"))
+        assertEquals(player, identity.userAgent(null))
     }
 
     @Test
-    fun `one name only means nothing else to try`() {
-        assertNull(ProviderIdentity(page, null).alternative("panel.example", page, 0))
-        assertNull(ProviderIdentity(page, " ").alternative("panel.example", page, 0))
-        assertNull(ProviderIdentity(page, page).alternative("panel.example", page, 0))
+    fun `blank and repeated names are dropped`() {
+        assertEquals(emptyList<String>(), ProviderIdentity(listOf(page, null)).alternatives("panel.example", page, 0))
+        assertEquals(emptyList<String>(), ProviderIdentity(listOf(page, " ")).alternatives("panel.example", page, 0))
+        assertEquals(listOf(device), ProviderIdentity(listOf(page, page, " $device ")).alternatives("panel.example", page, 0))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `an identity needs a name`() {
+        ProviderIdentity(listOf(null, " "))
     }
 
     @Test
-    fun `a host that refused both names is not asked twice for a while`() {
-        val identity = ProviderIdentity(page, device)
-        identity.refuseBoth("panel.example", 1_000)
-        assertNull(identity.alternative("panel.example", page, 1_000 + ProviderIdentity.RETRY_PAUSE_MS - 1))
-        assertEquals(device, identity.alternative("panel.example", page, 1_000 + ProviderIdentity.RETRY_PAUSE_MS))
-        assertEquals(device, identity.alternative("other.example", page, 1_000))
+    fun `a host that refused every name is not asked again for a while`() {
+        val identity = names()
+        identity.refuseAll("panel.example", 1_000)
+        assertEquals(emptyList<String>(), identity.alternatives("panel.example", player, 1_000 + ProviderIdentity.RETRY_PAUSE_MS - 1))
+        assertEquals(listOf(page, device), identity.alternatives("panel.example", player, 1_000 + ProviderIdentity.RETRY_PAUSE_MS))
+        assertEquals(listOf(page, device), identity.alternatives("other.example", player, 1_000))
     }
 
     @Test
@@ -98,14 +105,24 @@ class ProviderIdentityTest {
     }
 
     @Test
-    fun `a refused request is asked again with the device's name, which the host keeps`() {
-        blocked.add("Mozilla")
-        val identity = ProviderIdentity(page, device)
+    fun `a panel that only lets players in is asked as one first`() {
+        // The user's panel: 512 to the WebView's and Android's names, the account to TiagoTV's desktop app.
+        blocked.addAll(listOf("Mozilla", "Dalvik"))
+        val proxy = ProviderProxy(names())
+        val answer = proxy.ask("$base/player_api.php?username=ana&password=right", "GET", mapOf("User-Agent" to "ignored"))
+        assertEquals(200, answer.responseCode)
+        assertEquals(listOf(player), asked.toList())
+    }
+
+    @Test
+    fun `a refused request is asked again with the next name, which the host keeps`() {
+        blocked.addAll(listOf("VLC", "Mozilla"))
+        val identity = names()
         val proxy = ProviderProxy(identity)
         val first = proxy.ask("$base/player_api.php?username=ana&password=right", "GET", mapOf("Accept" to "*/*", "User-Agent" to "ignored"))
         assertEquals(200, first.responseCode)
         assertEquals("{\"ok\":true}", first.inputStream.bufferedReader().readText())
-        assertEquals(listOf(page, device), asked.toList())
+        assertEquals(listOf(player, page, device), asked.toList())
         assertEquals(device, identity.userAgent("127.0.0.1"))
 
         asked.clear()
@@ -114,33 +131,42 @@ class ProviderIdentityTest {
     }
 
     @Test
-    fun `refused under both names, the first answer stands and the retries pause`() {
-        blocked.addAll(listOf("Mozilla", "Dalvik"))
-        val identity = ProviderIdentity(page, device)
+    fun `a host that refuses the player's name gets the page's`() {
+        blocked.add("VLC")
+        val identity = names()
+        assertEquals(200, ProviderProxy(identity).ask("$base/player_api.php", "GET", emptyMap()).responseCode)
+        assertEquals(listOf(player, page), asked.toList())
+        assertEquals(page, identity.userAgent("127.0.0.1"))
+    }
+
+    @Test
+    fun `refused under every name, the first answer stands and the retries pause`() {
+        blocked.addAll(listOf("VLC", "Mozilla", "Dalvik"))
+        val identity = names()
         val proxy = ProviderProxy(identity)
         val answer = proxy.ask("$base/player_api.php", "GET", emptyMap())
         assertEquals(512, answer.responseCode)
         assertEquals("Access denied", answer.errorStream.bufferedReader().readText())
-        assertEquals(listOf(page, device), asked.toList())
-        assertEquals(page, identity.userAgent("127.0.0.1"))
+        assertEquals(listOf(player, page, device), asked.toList())
+        assertEquals(player, identity.userAgent("127.0.0.1"))
 
         asked.clear()
         assertEquals(512, proxy.ask("$base/player_api.php", "GET", emptyMap()).responseCode)
-        assertEquals(listOf(page), asked.toList())
+        assertEquals(listOf(player), asked.toList())
     }
 
     @Test
     fun `a rejected account is the answer, not a reason to ask again`() {
-        val proxy = ProviderProxy(ProviderIdentity(page, device))
+        val proxy = ProviderProxy(names())
         assertEquals(401, proxy.ask("$base/player_api.php?username=ana&password=wrong", "GET", emptyMap()).responseCode)
-        assertEquals(listOf(page), asked.toList())
+        assertEquals(listOf(player), asked.toList())
     }
 
     @Test
-    fun `a firewall that lets the other name through shows the panel's own answer`() {
-        blocked.add("Mozilla")
-        val proxy = ProviderProxy(ProviderIdentity(page, device))
+    fun `a firewall that lets another name through shows the panel's own answer`() {
+        blocked.add("VLC")
+        val proxy = ProviderProxy(names())
         assertEquals(401, proxy.ask("$base/player_api.php?username=ana&password=wrong", "GET", emptyMap()).responseCode)
-        assertEquals(listOf(page, device), asked.toList())
+        assertEquals(listOf(player, page), asked.toList())
     }
 }

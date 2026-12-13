@@ -53,8 +53,8 @@ class MainActivity : Activity() {
         playerView = findViewById(R.id.player)
         webView = findViewById(R.id.web)
         val userAgent = "${WebSettings.getDefaultUserAgent(this)} TiagoTV/${BuildConfig.VERSION_NAME}"
-        // The page's name and the device's own, for a provider that refuses one (ProviderIdentity).
-        val identity = ProviderIdentity(userAgent, System.getProperty("http.agent"))
+        // The player's name first, as TiagoTV on a computer asks; then the page's and the device's own (ProviderIdentity).
+        val identity = ProviderIdentity(listOf(ProviderIdentity.PLAYER, userAgent, System.getProperty("http.agent")))
         playerHost = PlayerHost(this, playerView, identity, ::sendEvent, ::keepScreenOn)
         styleSubtitles()
         setUpWebView(userAgent, identity)
