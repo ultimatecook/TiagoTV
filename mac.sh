@@ -2,12 +2,23 @@
 # TiagoTV desde una Mac, por Wi-Fi: instala o actualiza las apps del proyector
 # y escribe la cuenta de 71460 TV, para no tipearla con el mando.
 #
-#   bash mac.sh                          instala o actualiza
-#   bash mac.sh SERVIDOR USUARIO CLAVE   además borra lo guardado en 71460 TV
-#                                        y escribe esa cuenta
+#   bash mac.sh                               instala o actualiza
+#   bash mac.sh SERVIDOR USUARIO CLAVE        además borra lo guardado en
+#                                             71460 TV y escribe esa cuenta
+#   bash mac.sh SERVIDOR USUARIO CLAVE nord   y 71460 TV sale a internet por
+#                                             NordVPN (para un proveedor que
+#                                             rechaza la red de casa)
 #
 # La cuenta solo se usa para probarla contra su servidor y para escribirla en
 # el proyector: no se guarda en la Mac ni aparece en lo que imprime.
+#
+# Con «nord» pide una vez el usuario y la contraseña de servicio de NordVPN
+# (Nord Account > NordVPN > Configurar NordVPN manualmente; no son el mail y
+# la contraseña de la cuenta), los guarda en ~/.tiagotv-nord (solo para el
+# dueño de la Mac), prueba la cuenta por los servidores de Nord en España y
+# le pasa al proyector los datos y el servidor que funcionó.
+#
+# Al terminar, todo lo que imprimió queda copiado para pegárselo a Claude.
 #
 # PROYECTOR=192.168.1.50 bash mac.sh ...   va directo a esa dirección.
 
@@ -18,6 +29,12 @@ MARKERS="$HOME_APP $TV com.lc.appstore"
 SERVER="${1:-}"
 ACCOUNT="${2:-}"
 SECRET="${3:-}"
+NORD="${4:-}"
+NORD_KEPT="$HOME/.tiagotv-nord"
+NORD_API="${NORD_API:-https://api.nordvpn.com}"
+NORD_USER=''
+NORD_PASS=''
+NORD_HOST=''
 ADB="${ADB:-}"
 SERIAL="${PROYECTOR:-}"
 PAGE_WAIT="${PAGE_WAIT:-15}"
@@ -52,31 +69,39 @@ fetch_account() {
         "$(provider_url)/player_api.php" 2> /dev/null
 }
 
-# $1 = quién pregunta, $2 = su User-Agent (vacío: el de curl).
+# $1 = quién pregunta; el resto, opciones de curl. Deja RESULT: entra,
+# rechazada, nord (Nord no aceptó sus datos), error o nada.
 ask_provider() {
-    local body="$WORK/respuesta" code text
-    if [ -n "$2" ]; then
-        code=$(fetch_account "$body" -A "$2")
-    else
-        code=$(fetch_account "$body")
-    fi
+    local title="$1" body="$WORK/respuesta" code text
+    shift
+    code=$(fetch_account "$body" "$@")
+    RESULT=error
     case "$code" in
-        '' | 000) say "  $1: no contesta" ;;
+        '' | 000)
+            RESULT=nada
+            say "  $title: no contesta"
+            ;;
         200)
             if grep -Eq '"auth" *: *"?1' "$body" 2> /dev/null; then
-                say "  $1: entra, cuenta aceptada"
+                RESULT=entra
+                say "  $title: entra, cuenta aceptada"
             elif grep -Eq '"auth" *: *"?0' "$body" 2> /dev/null; then
-                say "  $1: contesta, pero no acepta el usuario o la clave"
+                RESULT=rechazada
+                say "  $title: contesta, pero no acepta el usuario o la clave"
             else
-                say "  $1: contesta 200"
+                say "  $title: contesta 200"
             fi
+            ;;
+        407)
+            RESULT=nord
+            say "  $title: NordVPN no aceptó el usuario o la contraseña de servicio"
             ;;
         *)
             text=$(tr -d '\r' < "$body" 2> /dev/null | sed -e 's/<[^>]*>/ /g' | tr -s ' \t\n' ' ' | sed -e 's/^ //' -e 's/ $//' | cut -c1-100)
             if printf '%s' "$text" | grep -Fq -e "$ACCOUNT" -e "$SECRET" -e 'username=' -e 'password='; then
                 text=''
             fi
-            say "  $1: error $code${text:+ «$text»}"
+            say "  $title: error $code${text:+ «$text»}"
             ;;
     esac
     # La respuesta buena trae la cuenta adentro: no se queda en el disco.
@@ -84,10 +109,100 @@ ask_provider() {
 }
 
 check_provider() {
-    step "El servidor de la cuenta, probado desde esta red"
-    ask_provider "como la Mac" ""
-    ask_provider "como la app" "Mozilla/5.0 (Linux; Android 6.0; M2e Build/MRA58K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/48.0.2564.106 Safari/537.36 TiagoTV/0.1.4"
-    ask_provider "como el proyector" "Dalvik/2.1.0 (Linux; U; Android 6.0; M2e Build/MRA58K)"
+    step "El servidor de la cuenta"
+    ask_provider "Directo, por tu internet"
+}
+
+# ------------------------------------------------------------------- NordVPN
+
+nord_credentials() {
+    if [ -f "$NORD_KEPT" ]; then
+        NORD_USER=$(sed -n 1p "$NORD_KEPT")
+        NORD_PASS=$(sed -n 2p "$NORD_KEPT")
+    fi
+    if [ -z "$NORD_USER" ] || [ -z "$NORD_PASS" ]; then
+        say ""
+        say ">>> Pegá el USUARIO de servicio de NordVPN (Cmd + V) y dale Enter:"
+        IFS= read -r NORD_USER
+        say ">>> Pegá la CONTRASEÑA de servicio de NordVPN (Cmd + V) y dale Enter:"
+        IFS= read -r NORD_PASS
+        NORD_USER=$(printf '%s' "$NORD_USER" | tr -d ' \t\r\n')
+        NORD_PASS=$(printf '%s' "$NORD_PASS" | tr -d ' \t\r\n')
+    fi
+    case "$NORD_USER" in
+        '' | *@*)
+            say "Eso no es el usuario de servicio (si tiene @, es tu mail). Está en Nord Account >"
+            say "NordVPN > Configurar NordVPN manualmente > Credenciales de servicio."
+            rm -f "$NORD_KEPT"
+            return 1
+            ;;
+    esac
+    if [ -z "$NORD_PASS" ] || printf '%s%s' "$NORD_USER" "$NORD_PASS" | grep -q '[^A-Za-z0-9._-]'; then
+        say "La contraseña de servicio no se pegó bien. Pegá el comando otra vez."
+        rm -f "$NORD_KEPT"
+        return 1
+    fi
+    (
+        umask 077
+        printf '%s\n%s\n' "$NORD_USER" "$NORD_PASS" > "$NORD_KEPT"
+    )
+}
+
+# Los proxys https de Nord en España, según su lista (y unos conocidos).
+nord_hosts() {
+    curl -sS -m 12 -g "$NORD_API/v1/servers/recommendations?filters[servers_technologies][identifier]=proxy_ssl&filters[country_id]=202&limit=5" 2> /dev/null \
+        | grep -o '"hostname" *: *"[^"]*"' | cut -d'"' -f4 | grep -E '^[a-z0-9-]+\.nordvpn\.com$'
+    printf '%s\n' es175.nordvpn.com es173.nordvpn.com
+}
+
+# Opciones de curl para salir por el proxy de Nord $1; la contraseña va por
+# la entrada, no en la línea de comandos.
+nord_via() {
+    printf 'proxy-user = "%s:%s"\n' "$NORD_USER" "$NORD_PASS" > "$WORK/nord.cfg"
+    # --noproxy '': ni una excepción del sistema (no_proxy) se salta a Nord.
+    NORD_OPTS=(-K "$WORK/nord.cfg" --noproxy '' -x "https://$1:89")
+    if [ -n "${NORD_CACERT:-}" ]; then
+        NORD_OPTS+=(--proxy-cacert "$NORD_CACERT")
+    fi
+    if [ -n "${NORD_RESOLVE:-}" ]; then
+        NORD_OPTS+=(--resolve "$NORD_RESOLVE")
+    fi
+}
+
+nord_setup() {
+    local host first='' tried=0
+    step "NordVPN"
+    nord_credentials || return 1
+    for host in $(nord_hosts | awk '!seen[$0]++'); do
+        if [ -z "$first" ]; then
+            first="$host"
+        fi
+        if ! curl -V 2> /dev/null | grep -q 'HTTPS-proxy'; then
+            say "  (esta Mac no puede probar Nord: lo pruebo en el proyector)"
+            break
+        fi
+        nord_via "$host"
+        ask_provider "Por NordVPN ($host)" "${NORD_OPTS[@]}"
+        rm -f "$WORK/nord.cfg"
+        case "$RESULT" in
+            entra)
+                NORD_HOST="$host"
+                return 0
+                ;;
+            nord)
+                rm -f "$NORD_KEPT"
+                say "Pegá el comando otra vez y pegá bien el usuario y la contraseña de SERVICIO."
+                return 1
+                ;;
+        esac
+        tried=$((tried + 1))
+        if [ $tried -ge 3 ]; then
+            break
+        fi
+    done
+    NORD_HOST="$first"
+    say "  Con NordVPN tampoco entró desde la Mac; igual lo pongo en el proyector."
+    FAILED=1
 }
 
 # ------------------------------------------------------------------------ adb
@@ -315,6 +430,9 @@ enter_account() {
     say "Abro 71460 TV y escribo la cuenta. No toques el mando..."
     dev shell am force-stop "$TV" > /dev/null 2>&1
     dev shell pm clear "$TV" > /dev/null 2>&1
+    if [ -n "$NORD_USER" ]; then
+        nord_on || return 1
+    fi
     dev shell input keyevent 224 > /dev/null 2>&1
     dev shell am start -n "$TV/.MainActivity" > /dev/null 2>&1
     until in_front; do
@@ -335,6 +453,23 @@ enter_account() {
     done
     say "Escrita. El proyector la está probando..."
     sleep 15
+}
+
+# Le pasa a 71460 TV los datos de Nord (solo adb puede: ExitReceiver).
+nord_on() {
+    local answer
+    answer=$(dev shell am broadcast -n "$TV/.ExitReceiver" -a com.tiagotv.androidtv.NORD \
+        --es user "$NORD_USER" --es pass "$NORD_PASS" --es host "$NORD_HOST" 2>&1 | tr -d '\r')
+    case "$answer" in
+        *"nord: on"*)
+            say "NordVPN puesto en 71460 TV: sale por $(printf '%s' "$answer" | sed -n 's/.*nord: on \([^"]*\).*/\1/p')"
+            ;;
+        *)
+            say "71460 TV no aceptó NordVPN: ¿quedó la versión 0.1.5?"
+            FAILED=1
+            return 1
+            ;;
+    esac
 }
 
 snapshot() {
@@ -376,46 +511,68 @@ report() {
 
 # -------------------------------------------------------------------- en orden
 
-if [ -n "$SERVER" ] && { [ -z "$ACCOUNT" ] || [ -z "$SECRET" ]; }; then
-    say "Faltan datos. Va así: bash mac.sh SERVIDOR USUARIO CLAVE"
-    exit 2
-fi
-
-if [ -n "$SERVER" ]; then
-    check_provider
-fi
-
-step "El proyector"
-if ! get_adb; then
-    say "NO SEGUÍ: no pude bajar adb. Revisá internet en la Mac y pegá el comando otra vez."
-    exit 1
-fi
-adb_ start-server > /dev/null 2>&1
-if ! find_projector; then
-    not_found
-    exit 1
-fi
-say "Proyector encontrado: $SERIAL"
-
-step "Las apps"
-update_apps
-
-if [ -n "$SERVER" ]; then
-    step "La cuenta"
-    if [ -n "$(installed "$TV" versionCode)" ]; then
-        enter_account && snapshot
-    else
-        say "71460 TV no quedó instalada: no escribo la cuenta."
-        FAILED=1
+main() {
+    if [ -n "$SERVER" ] && { [ -z "$ACCOUNT" ] || [ -z "$SECRET" ]; }; then
+        say "Faltan datos. Va así: bash mac.sh SERVIDOR USUARIO CLAVE"
+        return 2
     fi
-fi
+    case "$NORD" in
+        '') ;;
+        nord | NORD | Nord) ;;
+        *)
+            say "Lo último tiene que ser «nord» (o nada)."
+            return 2
+            ;;
+    esac
 
-report
+    if [ -n "$SERVER" ]; then
+        check_provider
+        if [ -n "$NORD" ]; then
+            nord_setup || return 1
+        fi
+    fi
 
-say ""
-if [ $FAILED -eq 0 ]; then
-    say "LISTO. Mirá el proyector."
-else
-    say "TERMINÓ CON ALGÚN PROBLEMA: copiá todo este texto y pasáselo a Claude."
+    step "El proyector"
+    if ! get_adb; then
+        say "NO SEGUÍ: no pude bajar adb. Revisá internet en la Mac y pegá el comando otra vez."
+        return 1
+    fi
+    adb_ start-server > /dev/null 2>&1
+    if ! find_projector; then
+        not_found
+        return 1
+    fi
+    say "Proyector encontrado: $SERIAL"
+
+    step "Las apps"
+    update_apps
+
+    if [ -n "$SERVER" ]; then
+        step "La cuenta"
+        if [ -n "$(installed "$TV" versionCode)" ]; then
+            enter_account && snapshot
+        else
+            say "71460 TV no quedó instalada: no escribo la cuenta."
+            FAILED=1
+        fi
+    fi
+
+    report
+
+    say ""
+    if [ $FAILED -eq 0 ]; then
+        say "LISTO. Mirá el proyector."
+    else
+        say "TERMINÓ CON ALGÚN PROBLEMA."
+    fi
+    return $FAILED
+}
+
+main 2>&1 | tee "$WORK/salida.txt"
+STATUS=${PIPESTATUS[0]}
+# Lo impreso no trae la cuenta ni los datos de Nord.
+if command -v pbcopy > /dev/null 2>&1 && pbcopy < "$WORK/salida.txt"; then
+    say ""
+    say "YA ESTÁ COPIADO. Volvé al chat con Claude y pegá con  Cmd + V"
 fi
-exit $FAILED
+exit "$STATUS"

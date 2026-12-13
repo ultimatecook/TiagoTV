@@ -31,7 +31,9 @@ curl -fsSL https://github.com/ultimatecook/tiagotv/raw/m2e/mac.sh -o /tmp/tiagot
 «Permitir siempre» y acepta con el mando.
 
 Para que además escriba la cuenta de 71460 TV, añade al final el servidor, el usuario y la contraseña, separados
-por espacios. En ese caso borra lo guardado en 71460 TV, escribe la cuenta, prueba el servidor desde la Mac y deja
+por espacios. Si el proveedor rechaza la red de casa (error 512), añade también `nord`: pide una vez el usuario y la
+contraseña de servicio de NordVPN (Nord Account → NordVPN → Configurar NordVPN manualmente), prueba la cuenta por
+NordVPN desde la Mac y deja 71460 TV saliendo por NordVPN (solo esa app). En ese caso borra lo guardado en 71460 TV, escribe la cuenta, prueba el servidor desde la Mac y deja
 una captura de la pantalla del proyector en el Escritorio. La cuenta no se guarda en la Mac ni sale en lo que
 imprime.
 
@@ -46,8 +48,9 @@ Copia `TiagoTV-Inicio.apk` y `71460TV.apk` a un pendrive en FAT32, conéctalo al
 
 ## 71460 TV
 
-`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.4) con la página para WebViews anteriores a Chrome 53:
-el proyector trae Chromium 48 y no se puede actualizar. Desde la 0.1.4:
+`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.5) con la página para WebViews anteriores a Chrome 53:
+el proyector trae Chromium 48 y no se puede actualizar. Desde la 0.1.5 puede salir a internet por NordVPN (lo
+activa `mac.sh … nord`). Desde la 0.1.4:
 
 - Si el servidor del proveedor rechaza a la app (por ejemplo con un error 512), prueba otra vez con el nombre
   propio del equipo y se queda con el que el servidor acepta, también para reproducir.
@@ -69,9 +72,9 @@ desinstalar antes (y volver a poner el usuario).
 
 ## Comprobar los archivos
 
-SHA-256 de `71460TV.apk` (0.1.4):
+SHA-256 de `71460TV.apk` (0.1.5):
 
-`e6597d579aeb4645a1e9e7148bd8f1f8f66640aa8efb2ae31881da134fb4dfa0`
+`028b735b700083fb0d277ece2b49d6c9816690d9dee529f479214900d7ecec6f`
 
 SHA-256 de `TiagoTV-Inicio.apk` (1.3):
 
