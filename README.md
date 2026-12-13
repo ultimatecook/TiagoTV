@@ -54,8 +54,11 @@ Copia `TiagoTV-Inicio.apk` y `71460TV.apk` a un pendrive en FAT32, conéctalo al
 
 ## 71460 TV
 
-`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.9) con la página para WebViews anteriores a Chrome 53:
-el proyector trae Chromium 48 y no se puede actualizar. La 0.1.9 guarda menos video por adelantado en aparatos con poca
+`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.10) con la página para WebViews anteriores a Chrome 53:
+el proyector trae Chromium 48 y no se puede actualizar. La 0.1.10 achica las imágenes del proveedor antes de mostrarlas
+en aparatos con poca memoria: un fondo 4K ocupaba unos 30 MB y, cargando cuatro a la vez, el proyector cerraba la app
+mientras se navegaba el menú. También anota en el registro del proyector el tamaño de lo que pide (sin direcciones ni
+cuenta), para que `memoria.sh` muestre qué pasó si se vuelve a cerrar. La 0.1.9 guarda menos video por adelantado en aparatos con poca
 memoria (unos 37 MB en el M2e en vez de 144): con el proveedor real, el proyector se quedaba sin memoria y cerraba la app. La 0.1.8 le pide la cuenta al servidor con el mismo nombre que
 TiagoTV en la Mac (`VLC/3.0.18 LibVLC/3.0.18`): el panel del proyector daba 512 al navegador y a Android, y a
 TiagoTV en la Mac lo dejaba entrar desde la misma red. `mac.sh` también pregunta así, y si la cuenta entra directo

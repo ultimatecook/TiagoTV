@@ -139,7 +139,13 @@ fi
 d logcat -d -v time -b main -b system -b crash \
     | grep -iE "$TV|ExoPlayer|MediaCodec|ACodec|OMX|lowmemory|Low Memory|Killing|has died|Fatal signal|DEBUG|AndroidRuntime|chromium|cr_|SurfaceFlinger.*(fail|error)" \
     | grep -vE "cr_Ime|InputMethodManager|D/AndroidRuntime|memtrack module" \
-    | redact | cut -c1-200 | tail -90 | tee -a "$OUT"
+    | redact | cut -c1-200 | tail -70 | tee -a "$OUT"
+
+say ""
+say "== Lo último que pidió la app (71460 TV 0.1.10 o más nueva)"
+d logcat -d -v time -b main \
+    | grep -E "I/TiagoTV" \
+    | redact | cut -c1-160 | tail -40 | tee -a "$OUT"
 
 echo ""
 if command -v pbcopy > /dev/null 2>&1 && pbcopy < "$OUT"; then
