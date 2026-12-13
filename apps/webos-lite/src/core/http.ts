@@ -214,9 +214,14 @@ export function requestErrorText(error: unknown): string {
         case 'abort':
             return 'La conexión se cortó antes de terminar.';
         case 'http':
-            return error.status === 401 || error.status === 403
-                ? 'El servidor rechazó la cuenta (usuario o contraseña).'
-                : `El servidor respondió con un error (${error.status})${error.detail ? `: «${error.detail}»` : ''}.`;
+            if (error.status === 401 || error.status === 403) {
+                return 'El servidor rechazó la cuenta (usuario o contraseña).';
+            }
+            // Only behind the Android app's NordVPN exit (apps/androidtv, NordExit).
+            if (error.status === 407) {
+                return 'NordVPN no aceptó el usuario o la contraseña de servicio.';
+            }
+            return `El servidor respondió con un error (${error.status})${error.detail ? `: «${error.detail}»` : ''}.`;
         default:
             return 'No se pudo conectar con el servidor. Revisá la dirección y la red.';
     }

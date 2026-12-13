@@ -38,6 +38,17 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The NordVPN exit, set from a computer over adb (ExitReceiver).
+             DUMP: the shell holds it, apps cannot, so no app can change it. -->
+        <receiver
+            android:name=".ExitReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.tiagotv.androidtv.NORD" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

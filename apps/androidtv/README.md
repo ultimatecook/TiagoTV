@@ -97,6 +97,30 @@ proxy's and the player's `HttpsURLConnection` on those versions only,
 beside the system's own roots; `LegacyTrustTest` covers the combined
 trust manager.
 
+### Leaving through NordVPN
+
+For a provider that refuses the home's network (an HTTP 512 to every
+name), the app's own connections can leave through a NordVPN https proxy
+(`NordExit`): ProviderProxy's requests and the player's streams, not the
+WebView's own (the page's assets, posters it loads itself). A computer turns
+it on over adb, never the page:
+
+    adb shell am broadcast -n com.tiagotv.androidtv/.ExitReceiver -a com.tiagotv.androidtv.NORD \
+        --es user <service user> --es pass <service password> [--es host esNNN.nordvpn.com]
+
+Without a user and a password it turns it off. The receiver asks for
+`android.permission.DUMP`, which the shell holds and apps cannot. The
+credentials are Nord's service credentials (Nord Account → manual setup),
+kept in the app's private preferences. The process's ProxySelector sends
+every http(s) request to `ExitRelay` on 127.0.0.1, which opens TLS to the
+Nord server (port 89, host name verified, only `*.nordvpn.com`) and adds
+`Proxy-Authorization` to each request head, so no request the app builds
+carries the credentials. The chosen server comes first, then Nord's list
+for Spain, then a few known ones. A wrong password reaches the page as a
+407 ("NordVPN no aceptó…"); an unreachable server as a 502 that says so.
+The m2e branch's `mac.sh … nord` tests the account through Nord from the
+Mac and sets it.
+
 ### The remote
 
 The D-pad, OK, the digits and Page Up/Down reach the page as DOM key

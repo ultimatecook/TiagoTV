@@ -47,6 +47,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         // Before the first request: Android 6 and 7.0 lack Let's Encrypt's roots.
         LegacyTrust.install(this)
+        // Also before it: the app's requests leave through NordVPN when a computer set it (ExitReceiver).
+        NordExit.apply(this)
         setContentView(R.layout.activity_main)
         playerView = findViewById(R.id.player)
         webView = findViewById(R.id.web)
