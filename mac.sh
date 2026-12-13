@@ -204,14 +204,17 @@ nord_via() {
 # Cómo es el cifrado del proxy de Nord $1, visto desde la Mac: si acepta
 # TLS 1.2 (el máximo de Android 6) y quién firma su certificado.
 nord_tls() {
-    local out proto issuer
+    local out proto issuer names
     if ! command -v openssl > /dev/null 2>&1; then
         return 0
     fi
     out=$(openssl s_client -connect "${NORD_TLS_ADDR:-$1:89}" -servername "$1" -tls1_2 -showcerts < /dev/null 2>&1 | head -200)
     proto=$(printf '%s\n' "$out" | sed -n 's/^ *Protocol *: *//p' | head -1)
     issuer=$(printf '%s\n' "$out" | sed -n 's/^ *[0-9]* *i: *//p' | tail -1 | cut -c1-120)
+    names=$(printf '%s\n' "$out" | sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p;/END CERTIFICATE/q' \
+        | openssl x509 -noout -text 2> /dev/null | grep -E '^ *Subject:|DNS:' | grep -oE '(CN ?= ?[^,/]+|DNS:[^,]+)' | tr -d ' ' | sort -u | tr '\n' ' ' | cut -c1-160)
     say "  Cifrado de $1 con TLS 1.2: ${proto:-no acepta}; certificado de: ${issuer:-?}"
+    say "  Nombres del certificado: ${names:-?}"
 }
 
 nord_setup() {

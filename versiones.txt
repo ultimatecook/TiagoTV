@@ -1,4 +1,4 @@
 # Versiones para «Buscar actualizaciones» de TiagoTV Inicio.
 # paquete|versionCode|versión|archivo|sha256|nombre
-com.tiagotv.androidtv|8|0.1.6|71460TV.apk|850ecf1e6ed9e4148538715e2d006818d5f750b84ae8529c0783a285655e8f2e|71460 TV
+com.tiagotv.androidtv|9|0.1.7|71460TV.apk|dba4457ffaf305abfea0533bbd81a15cc630275680ce7eabbb72a1dc8d02fa95|71460 TV
 com.tiago.proyector|4|1.3|TiagoTV-Inicio.apk|798b0a6c6aef202ca06198b533ecece843916df8cfed0c32c0e27615bb3192ef|TiagoTV Inicio

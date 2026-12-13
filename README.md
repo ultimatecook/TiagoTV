@@ -48,9 +48,10 @@ Copia `TiagoTV-Inicio.apk` y `71460TV.apk` a un pendrive en FAT32, conéctalo al
 
 ## 71460 TV
 
-`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.6) con la página para WebViews anteriores a Chrome 53:
+`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.7) con la página para WebViews anteriores a Chrome 53:
 el proyector trae Chromium 48 y no se puede actualizar. Desde la 0.1.5 puede salir a internet por NordVPN (lo
-activa `mac.sh … nord`); la 0.1.6 dice por qué no conecta, si no conecta. Desde la 0.1.4:
+activa `mac.sh … nord`); la 0.1.6 dice por qué no conecta, si no conecta; la 0.1.7 acepta
+el certificado de Nord aunque traiga otro nombre de Nord. Desde la 0.1.4:
 
 - Si el servidor del proveedor rechaza a la app (por ejemplo con un error 512), prueba otra vez con el nombre
   propio del equipo y se queda con el que el servidor acepta, también para reproducir.
@@ -72,9 +73,9 @@ desinstalar antes (y volver a poner el usuario).
 
 ## Comprobar los archivos
 
-SHA-256 de `71460TV.apk` (0.1.6):
+SHA-256 de `71460TV.apk` (0.1.7):
 
-`850ecf1e6ed9e4148538715e2d006818d5f750b84ae8529c0783a285655e8f2e`
+`dba4457ffaf305abfea0533bbd81a15cc630275680ce7eabbb72a1dc8d02fa95`
 
 SHA-256 de `TiagoTV-Inicio.apk` (1.3):
 
