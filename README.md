@@ -38,6 +38,11 @@ saliendo por el primer servidor de Nord que la acepta (solo esa app). En ese cas
 una captura de la pantalla del proyector en el Escritorio. La cuenta no se guarda en la Mac ni sale en lo que
 imprime.
 
+Si 71460 TV se cierra sola, `memoria.sh` mira la memoria del proyector cada 5 segundos mientras se usa la app y,
+cuando se cierra, guarda lo que anotó el proyector (sin cuentas ni direcciones de videos) y lo deja copiado:
+
+    curl -fsSL https://github.com/ultimatecook/tiagotv/raw/m2e/memoria.sh -o ~/memoria.sh && bash ~/memoria.sh
+
 Si la cuenta no entra (por ejemplo, error 512), `servidor.sh` con los mismos tres datos le pregunta al servidor
 desde la Mac y deja un informe, sin el usuario ni la contraseña, en el portapapeles y en el Escritorio: dice si el
 rechazo viene del servidor, de la red o de la forma en que se presenta la app.
