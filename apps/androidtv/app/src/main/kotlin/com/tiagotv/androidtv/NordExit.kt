@@ -14,6 +14,7 @@ import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URL
 import java.net.UnknownHostException
+import java.security.cert.X509Certificate
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocket
 
@@ -169,7 +170,7 @@ object NordExit {
         return when {
             "NotYetValid" in text || "xpired" in text -> "su certificado no vale con la fecha del proyector"
             "Trust anchor" in text || "CertPath" in text -> "Android 6 no reconoce su certificado"
-            "is not for" in text -> "el certificado es de otro servidor"
+            "not for" in text -> "el certificado no es de NordVPN"
             error is UnknownHostException -> "no se encuentra el servidor"
             error is SocketTimeoutException -> "el servidor no contesta"
             error is ConnectException -> "el servidor rechaza la conexión"
@@ -195,15 +196,38 @@ object NordExit {
             val tls = HttpsURLConnection.getDefaultSSLSocketFactory().createSocket(socket, host, PORT, true) as SSLSocket
             enableSni(tls, host)
             tls.startHandshake()
+            // Nord's proxies answer with a certificate for another of its names: a trusted
+            // one (the handshake checked the chain) for a Nord name is Nord's.
             if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, tls.session)) {
-                tls.close()
-                throw IOException("NordVPN's certificate is not for $host")
+                val names = certificateNames(tls)
+                if (names.none(::nordName)) {
+                    tls.close()
+                    throw IOException("NordVPN's certificate is for ${names.joinToString(", ").ifEmpty { "?" }}, not for $host")
+                }
             }
             return tls
         } catch (error: IOException) {
             socket.close()
             throw error
         }
+    }
+
+    /** A name of NordVPN's own: nordvpn.com or under it, wildcards too. */
+    fun nordName(name: String): Boolean {
+        val bare = name.lowercase().removePrefix("*.")
+        return bare == "nordvpn.com" || bare.endsWith(".nordvpn.com")
+    }
+
+    /** The names on the server's certificate: its DNS alternative names and its CN. */
+    private fun certificateNames(socket: SSLSocket): List<String> {
+        val leaf = socket.session.peerCertificates.firstOrNull() as? X509Certificate ?: return emptyList()
+        val alternative = try {
+            leaf.subjectAlternativeNames?.filter { it.size > 1 && it[0] == 2 }?.mapNotNull { it[1] as? String }.orEmpty()
+        } catch (error: java.security.cert.CertificateParsingException) {
+            emptyList()
+        }
+        val common = Regex("CN=([^,]+)").findAll(leaf.subjectX500Principal.name).map { it.groupValues[1] }.toList()
+        return (alternative + common).distinct().take(6)
     }
 
     /** Android 6's TLS sockets send the server name only when asked to (as OkHttp does). */

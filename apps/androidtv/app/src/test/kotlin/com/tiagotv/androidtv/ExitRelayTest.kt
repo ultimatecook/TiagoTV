@@ -232,6 +232,11 @@ class ExitRelayTest {
         assertFalse(NordExit.validHost("evil.example"))
         assertFalse(NordExit.validHost("a.b.nordvpn.com"))
         assertFalse(NordExit.validHost(null))
+        assertTrue(NordExit.nordName("*.nordvpn.com"))
+        assertTrue(NordExit.nordName("ES300.NordVPN.com"))
+        assertTrue(NordExit.nordName("nordvpn.com"))
+        assertFalse(NordExit.nordName("nordvpn.com.evil.example"))
+        assertFalse(NordExit.nordName("evilnordvpn.com"))
         val list = """[{"id":1,"hostname":"es175.nordvpn.com"},{"hostname" : "es173.nordvpn.com"},{"hostname":"x.example"}]"""
         assertEquals(listOf("es175.nordvpn.com", "es173.nordvpn.com"), NordExit.hostsIn(list))
     }
