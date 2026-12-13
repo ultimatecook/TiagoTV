@@ -4,7 +4,8 @@ import type { Direction } from './keys';
 /**
  * Spatial navigation for the remote. Focus is virtual (a `focused` class,
  * not DOM focus), so the browser never scrolls a container on its own;
- * only text inputs also take DOM focus, for the on-screen keyboard.
+ * only text inputs also take DOM focus, for the on-screen keyboard (a
+ * read-only one does not: the app's own keyboard types into it).
  *
  * Focusable elements carry the `f` class. A group (a row of cards, the tab
  * bar) moves focus inside itself and is entered as a whole: arrow keys
@@ -51,8 +52,13 @@ export function onFocus(el: HTMLElement, run: () => void): void {
     focusHooks.set(el, run);
 }
 
-function isInput(el: Element): el is HTMLInputElement {
-    return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
+/** A text input the system's keyboard types into. */
+export function isEditable(el: Element | null): el is HTMLInputElement {
+    return (
+        !!el &&
+        (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') &&
+        !(el as HTMLInputElement).readOnly
+    );
 }
 
 function isShown(rect: Rect): boolean {
@@ -95,7 +101,7 @@ export class Nav {
         const previous = this.current;
         if (previous) {
             previous.classList.remove('focused');
-            if (isInput(previous)) {
+            if (isEditable(previous)) {
                 previous.blur();
             }
         }
@@ -104,7 +110,7 @@ export class Nav {
             return;
         }
         el.classList.add('focused');
-        if (isInput(el)) {
+        if (isEditable(el)) {
             el.focus();
         }
         this.groupOf(el)?.focused?.(el, byPointer);

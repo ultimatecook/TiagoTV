@@ -1,9 +1,10 @@
 import type { App } from './app';
 import { activity, setActivity } from './core/activity';
 import { installFit } from './core/fit';
+import { setRequestTunnel } from './core/http';
 import { imageQueueSize } from './core/image-queue';
 import { actionOf, isDirection, KEY } from './core/keys';
-import { nav } from './core/nav';
+import { isEditable, nav } from './core/nav';
 import { redact } from './core/redact';
 import { requestLog } from './core/request-log';
 import { kickRequestQueue, requestQueueSize, requestQueueState } from './core/request-queue';
@@ -17,6 +18,7 @@ import { PlayerScreen } from './screens/player-screen';
 import { SetupScreen } from './screens/setup';
 import { confirmDialog } from './ui/dialog';
 import { stagePlaying } from './ui/stage';
+import { textEntry, type TextEntryOptions } from './ui/text-entry';
 import { startApp } from './wiring';
 import { isAccountBusy } from './xtream/account';
 import { TIMEOUTS, XtreamClient, type XtreamCredentials } from './xtream/client';
@@ -88,6 +90,10 @@ function boot(): void {
             app ? app.client.account().then(isAccountBusy) : Promise.resolve(false),
         ...(native ? { native } : {}),
     });
+    if (native && location.protocol === 'https:') {
+        // The app answers this path of the page's own origin (ProviderProxy).
+        setRequestTunnel(`${location.protocol}//${location.host}/provider?u=`);
+    }
     if (native) {
         (window as unknown as { __tiagotvNativeEvent: NativeMedia['handle'] }).__tiagotvNativeEvent = (event) =>
             native.handle(event);
@@ -95,8 +101,15 @@ function boot(): void {
         installNativeBackdrop();
     }
 
+    // The Android app types the account with the app's own keyboard: the
+    // system's cannot be trusted with a remote there (ui/text-entry.ts).
     const setup = (initial: XtreamCredentials | null) =>
-        new SetupScreen({ initial, save: saveSource, onSaved: start });
+        new SetupScreen({
+            initial,
+            save: saveSource,
+            onSaved: start,
+            ...(bridge ? { keyboard: (entry: TextEntryOptions) => stack.push(textEntry(stack, entry)) } : {}),
+        });
 
     function start(credentials: XtreamCredentials): void {
         app = startApp(new XtreamClient(credentials), {
@@ -115,8 +128,7 @@ function boot(): void {
                 return;
             }
             const focused = nav.focused;
-            const typing =
-                !!focused && focused.tagName === 'INPUT' && document.activeElement === focused;
+            const typing = isEditable(focused) && document.activeElement === focused;
             if (typing && (action === 'left' || action === 'right' || event.keyCode === KEY.BACKSPACE)) {
                 return;
             }
@@ -151,7 +163,8 @@ function boot(): void {
         const el = top ? closestFocusable(event.target, top.el) : null;
         if (el) {
             nav.focus(el, true);
-            if (el.tagName !== 'INPUT') {
+            // A field of the system's keyboard opens it by itself.
+            if (!isEditable(el)) {
                 nav.activate();
             }
         }

@@ -27,4 +27,13 @@ class PlayerHostTest {
         repeat(12) { deep = IOException("wrap $it", deep) }
         assertNull(PlayerHost.httpStatusOf(deep))
     }
+
+    @Test
+    fun `a small heap caps the buffer at a third of it, a large one keeps the player's own`() {
+        val mib = 1024L * 1024
+        assertEquals((128 * mib / 3).toInt(), PlayerHost.targetBufferBytes(128 * mib))
+        assertEquals((256 * mib / 3).toInt(), PlayerHost.targetBufferBytes(256 * mib))
+        assertEquals((16 * mib).toInt(), PlayerHost.targetBufferBytes(32 * mib))
+        assertNull(PlayerHost.targetBufferBytes(512 * mib))
+    }
 }

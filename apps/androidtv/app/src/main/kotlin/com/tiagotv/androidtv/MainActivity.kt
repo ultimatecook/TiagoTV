@@ -8,6 +8,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -32,7 +33,9 @@ import androidx.webkit.WebViewAssetLoader
  * Keys: the D-pad, OK and the digits reach the page as DOM key events on
  * their own; Back, CH+/CH-, the media keys and Info are handed to it with
  * the LG remote's codes (RemoteKeys). The app closes only when the page
- * says it did not take Back, or asks to (its own exit dialog).
+ * says it did not take Back, or asks to (its own exit dialog). Text is
+ * typed on the page's own keyboard (its fields never take the DOM focus),
+ * so the system's keyboard is never asked for.
  */
 @OptIn(UnstableApi::class)
 class MainActivity : Activity() {
@@ -42,6 +45,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Before the first request: Android 6 and 7.0 lack Let's Encrypt's roots.
+        LegacyTrust.install(this)
         setContentView(R.layout.activity_main)
         playerView = findViewById(R.id.player)
         webView = findViewById(R.id.web)
@@ -78,7 +83,15 @@ class MainActivity : Activity() {
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         webView.addJavascriptInterface(NativeBridge(playerHost) { finish() }, BRIDGE_NAME)
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            /**
+             * Unhandled, the page's console is copied to the system log,
+             * and the WebView's own mixed-content notes quote the
+             * provider's URLs, which carry the account. Only a debug
+             * build keeps the console.
+             */
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = !BuildConfig.DEBUG
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 assets.shouldInterceptRequest(request.url) ?: proxy.intercept(request)

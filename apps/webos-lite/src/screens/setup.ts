@@ -1,24 +1,36 @@
 import { h } from '../core/dom';
 import { requestErrorText } from '../core/http';
 import type { Action } from '../core/keys';
-import { nav, onActivate } from '../core/nav';
+import { isEditable, moveWithin, nav, onActivate, onFocus, registerGroup } from '../core/nav';
 import { redact } from '../core/redact';
 import type { Screen } from '../core/screens';
+import { onPhysicalKeys, type TextEntryOptions } from '../ui/text-entry';
 import { accountProblem, accountSummary } from '../xtream/account';
 import { XtreamClient, type XtreamCredentials } from '../xtream/client';
 import { normalizeServerInput } from '../xtream/server-url';
 
 /**
  * First run (and "Editar cuenta"): the provider's server, user and
- * password, typed with the TV's on-screen keyboard. "Probar y guardar"
- * asks `player_api.php` for the account before keeping anything; the
- * password is never shown back, and errors never quote it.
+ * password, typed with the TV's on-screen keyboard, or with the app's own
+ * where the options bring one (`keyboard`). "Probar y guardar" asks
+ * `player_api.php` for the account before keeping anything; the password
+ * is never shown back, and errors never quote it.
  */
 export interface SetupOptions {
     readonly initial: XtreamCredentials | null;
     readonly onSaved: (credentials: XtreamCredentials) => void;
     readonly save: (credentials: XtreamCredentials) => boolean;
+    /**
+     * Opens the app's own keyboard (ui/text-entry.ts). With it the fields
+     * never take the DOM focus, so the system's keyboard stays out: OK on
+     * a field opens this one, and a keyboard plugged into the TV types
+     * straight into the focused field.
+     */
+    readonly keyboard?: (entry: TextEntryOptions) => void;
 }
+
+const LEAD = 'Los datos de tu proveedor Xtream. Quedan guardados solo en esta tele.';
+const SERVER_HINT = 'Con el puerto, si tiene: http://servidor.com:8080';
 
 function field(label: string, input: HTMLInputElement, hint: string): HTMLElement {
     return h(
@@ -54,6 +66,9 @@ export class SetupScreen implements Screen {
     private readonly status: HTMLElement;
     private readonly submit: HTMLElement;
     private busy = false;
+    /** The field last typed into with physical keys: OK on it moves on. */
+    private keyed: HTMLInputElement | null = null;
+    private stopKeys: (() => void) | null = null;
 
     constructor(private readonly options: SetupOptions) {
         const initial = options.initial;
@@ -73,6 +88,23 @@ export class SetupScreen implements Screen {
                 reveal.textContent = shown ? 'Mostrar contraseña' : 'Ocultar contraseña';
             }
         );
+        const actions = h('div', 'setup__actions', this.submit, reveal);
+        // Down from the fields lands on "Probar y guardar", not on the
+        // nearer "Mostrar contraseña".
+        registerGroup({
+            el: actions,
+            enter: () => this.submit,
+            move: (direction, from) => {
+                if (direction === 'up' || direction === 'down') {
+                    return null;
+                }
+                const next = moveWithin(actions, direction, from);
+                if (next) {
+                    nav.focus(next);
+                }
+                return !!next;
+            },
+        });
         this.el = h(
             'div',
             'screen setup room',
@@ -83,15 +115,94 @@ export class SetupScreen implements Screen {
                 h('h1', { className: 'setup__title', text: 'Conectá tu cuenta' }),
                 h('p', {
                     className: 'setup__lead',
-                    text: 'Los datos de tu proveedor Xtream. Quedan guardados solo en esta tele.',
+                    text: options.keyboard ? `${LEAD} Pulsá OK sobre un campo para escribir.` : LEAD,
                 }),
-                field('Servidor', this.server, 'Con el puerto, si tiene: http://servidor.com:8080'),
+                field('Servidor', this.server, SERVER_HINT),
                 field('Usuario', this.user, ''),
                 field('Contraseña', this.pass, ''),
-                h('div', 'setup__actions', this.submit, reveal),
+                actions,
                 this.status
             )
         );
+        if (options.keyboard) {
+            this.ownKeyboard(options.keyboard);
+        }
+    }
+
+    /** The fields as plain focusables: OK opens the app's keyboard. */
+    private ownKeyboard(open: (entry: TextEntryOptions) => void): void {
+        const fields: readonly [HTMLInputElement, string, string][] = [
+            [this.server, 'Servidor', SERVER_HINT],
+            [this.user, 'Usuario', ''],
+            [this.pass, 'Contraseña', ''],
+        ];
+        for (const [input, label, hint] of fields) {
+            input.readOnly = true;
+            onFocus(input, () => {
+                this.keyed = null;
+            });
+            onActivate(input, () => {
+                if (this.keyed === input) {
+                    this.advance(input);
+                    return;
+                }
+                open({
+                    label,
+                    hint,
+                    value: input.value,
+                    secret: input.type === 'password',
+                    onChange: (value) => {
+                        input.value = value;
+                    },
+                    onDone: () => this.advance(input),
+                });
+            });
+        }
+    }
+
+    /** The account's field the remote is on, if any. */
+    private focusedField(): HTMLInputElement | null {
+        const focused = nav.focused;
+        return focused === this.server || focused === this.user || focused === this.pass
+            ? (focused as HTMLInputElement)
+            : null;
+    }
+
+    /** The next field, or "Probar y guardar" after the last one. */
+    private advance(input: HTMLInputElement): void {
+        const order = [this.server, this.user, this.pass];
+        const next = order[order.indexOf(input) + 1];
+        nav.focus(next ?? this.submit);
+        if (!next) {
+            void this.trySave();
+        }
+    }
+
+    onShow(): void {
+        if (!this.options.keyboard || this.stopKeys) {
+            return;
+        }
+        this.stopKeys = onPhysicalKeys(
+            (text) => {
+                const input = this.focusedField();
+                if (input) {
+                    input.value += text;
+                    this.keyed = input;
+                }
+            },
+            () => {
+                const input = this.focusedField();
+                if (input) {
+                    input.value = input.value.slice(0, -1);
+                    this.keyed = input;
+                }
+            }
+        );
+    }
+
+    onHide(): void {
+        this.stopKeys?.();
+        this.stopKeys = null;
     }
 
     initialFocus(): HTMLElement {
@@ -100,29 +211,24 @@ export class SetupScreen implements Screen {
 
     onKey(action: Action): boolean {
         const focused = nav.focused;
-        if (action !== 'ok' || !focused || focused.tagName !== 'INPUT') {
+        // With the app's keyboard, OK activates the field (ownKeyboard).
+        if (action !== 'ok' || !isEditable(focused)) {
             return false;
         }
-        const input = focused as HTMLInputElement;
-        if (!input.value) {
+        if (!focused.value) {
             // Opens the on-screen keyboard again.
-            input.blur();
-            input.focus();
+            focused.blur();
+            focused.focus();
             return true;
         }
-        const order = [this.server, this.user, this.pass];
-        const next = order[order.indexOf(input) + 1];
-        nav.focus(next ?? this.submit);
-        if (!next) {
-            void this.trySave();
-        }
+        this.advance(focused);
         return true;
     }
 
     onBack(): boolean {
         const focused = nav.focused;
-        if (focused && focused.tagName === 'INPUT' && document.activeElement === focused) {
-            (focused as HTMLInputElement).blur();
+        if (isEditable(focused) && document.activeElement === focused) {
+            focused.blur();
             return true;
         }
         // On the first run Back reaches the root: the app asks to exit.

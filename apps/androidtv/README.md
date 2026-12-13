@@ -11,7 +11,9 @@ page's ES5 build (see "The page on old WebViews"). The Spanish install guide for
 
 ## Architecture
 
-One Activity (`MainActivity`) with two views on top of each other:
+One Activity (`MainActivity`), listed by TV launchers
+(`LEANBACK_LAUNCHER`) and by ordinary ones (`LAUNCHER`: the M2e's own
+app list is not a leanback one), with two views on top of each other:
 
 - **`PlayerView`** (Media3 / ExoPlayer) at the bottom, full screen, no
   controller of its own. It plays HLS, MPEG-TS and files (MP4, MKV) and
@@ -66,6 +68,21 @@ from `file://` on LG) and avoids the deprecated
 `setAllowUniversalAccessFromFileURLs`. The native player makes its own
 requests and is not affected.
 
+On the app's https origin the page does not ask for an `http://` panel
+directly: Chromium writes every such "insecure content" request to the
+system log with its whole URL, the account included. The page wraps it
+as `/provider?u=<encoded URL>` on its own origin
+(`setRequestTunnel` in `apps/webos-lite/src/core/http.ts`) and
+`ProviderProxy.tunnelTarget` unwraps it. For the same reason a release
+build drops the page's console messages (`onConsoleMessage`).
+
+Android before 7.1.1 does not trust Let's Encrypt's roots, so posters
+from `image.tmdb.org` and any panel behind Let's Encrypt would fail
+there. `LegacyTrust` adds ISRG Root X1 and X2 (`res/raw`) to the
+proxy's and the player's `HttpsURLConnection` on those versions only,
+beside the system's own roots; `LegacyTrustTest` covers the combined
+trust manager.
+
 ### The remote
 
 The D-pad, OK, the digits and Page Up/Down reach the page as DOM key
@@ -77,6 +94,17 @@ page as the LG remote's key codes (`RemoteKeys`, matching
 key; the Activity finishes only when the page did **not** take Back
 (the page shows its own "¿Salir de TiagoTV?" dialog on the root screen and
 calls `TiagoTVNative.exit()` to close). Volume keys stay with the system.
+
+### Typing
+
+The app never opens the system keyboard: on the ViewSonic M2e it closed
+as soon as it opened, and a TV remote cannot work most of them anyway.
+With the bridge present the setup fields are read-only and OK on one
+opens the page's own keyboard (`apps/webos-lite/src/ui/text-entry.ts`):
+arrows and OK type, «Listo» moves to the next field, Back closes it and
+keeps the text. A physical keyboard, or `adb shell input text`, types
+straight into the focused field and OK then moves on. The Activity
+keeps the IME hidden (`windowSoftInputMode`).
 
 ### The playback bridge
 
@@ -104,7 +132,11 @@ player before it prepares), the candidates' order by "Fluidez" (Más
 estable: HLS then TS; Normal: TS then HLS; never MSE), the busy retries and
 the stall watch. "Más estable" also builds the player with larger buffers
 (`DefaultLoadControl`: starts with 5 s in, keeps up to 3 min ahead);
-"Normal" uses ExoPlayer's defaults.
+"Normal" uses ExoPlayer's defaults. ExoPlayer keeps that buffer on the
+Java heap (about 144 MiB by default), so on a device whose heap is
+smaller `PlayerHost.targetBufferBytes` caps it at a third of the heap.
+The renderers fall back to another decoder when the device's first one
+fails to start (`setEnableDecoderFallback`).
 
 ### Subtitles and audio
 
@@ -168,6 +200,9 @@ the native player under the page's subtitles, and Back. Its software
 H.264 decoder crashes on a CPU without SSE4.2, so live MPEG-TS was not
 played there. These wait for a real device: the WebView actually transparent over the
 `SurfaceView` (if the picture does not show, switch `app:surface_type` to
-`texture_view` in `activity_main.xml`), the TV launcher's banner, the IME on
-the setup fields, and the device's codecs for the providers' MKV audio
-(AC-3, E-AC-3, DTS come from the device's decoders; Media3 ships none).
+`texture_view` in `activity_main.xml`), the TV launcher's banner, and the
+device's codecs for the providers' MKV audio (AC-3, E-AC-3, DTS come from
+the device's decoders; Media3 ships none). The same emulator has run the
+own keyboard, an update over 0.1.2 keeping the account, and a login
+leaving no account data in the system log; it has no internet, so the
+Let's Encrypt roots were only proven by the unit tests.

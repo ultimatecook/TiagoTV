@@ -6,6 +6,7 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLDecoder
 
 /**
  * The page lives at https://appassets.androidplatform.net (WebViewAssetLoader),
@@ -17,6 +18,11 @@ import java.net.URL
  * LG app does from file://. Nothing is cached or logged: the URLs carry
  * the account's credentials.
  *
+ * The page's own http requests come as `/provider?u=<address>` on its
+ * origin (TUNNEL_PATH; apps/webos-lite, core/http.ts): asked for
+ * directly they would be mixed content, which old WebViews write to the
+ * system log with the whole URL. The address behind is fetched the same way.
+ *
  * Only GET and HEAD are proxied (the page sends nothing else); a request
  * that cannot be made returns null and the WebView tries it itself.
  */
@@ -27,14 +33,16 @@ class ProviderProxy(private val defaultUserAgent: String) {
         if (scheme != "http" && scheme != "https") {
             return null
         }
-        if (url.host.equals(ASSET_HOST, ignoreCase = true)) {
-            return null
-        }
         if (request.method != "GET" && request.method != "HEAD") {
             return null
         }
+        val target = if (url.host.equals(ASSET_HOST, ignoreCase = true)) {
+            tunnelTarget(url.path, url.encodedQuery) ?: return null
+        } else {
+            url.toString()
+        }
         return try {
-            fetch(url.toString(), request.method, request.requestHeaders, 0)
+            fetch(target, request.method, request.requestHeaders, 0)
         } catch (error: IOException) {
             null
         } catch (error: RuntimeException) {
@@ -80,6 +88,22 @@ class ProviderProxy(private val defaultUserAgent: String) {
 
     companion object {
         const val ASSET_HOST = "appassets.androidplatform.net"
+        /** On the page's origin: the address to fetch is its `u` parameter. */
+        const val TUNNEL_PATH = "/provider"
+
+        /** The http(s) address a tunnelled request asks for, or null when it is not one. */
+        fun tunnelTarget(path: String?, encodedQuery: String?): String? {
+            if (path != TUNNEL_PATH || encodedQuery == null) {
+                return null
+            }
+            val value = encodedQuery.split('&').firstOrNull { it.startsWith("u=") }?.substring(2) ?: return null
+            val target = try {
+                URLDecoder.decode(value, "UTF-8")
+            } catch (error: IllegalArgumentException) {
+                return null
+            }
+            return target.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+        }
         private const val CONNECT_TIMEOUT_MS = 20_000
         /** Past the page's longest request timeout (a platform's list: 90 s). */
         private const val READ_TIMEOUT_MS = 100_000

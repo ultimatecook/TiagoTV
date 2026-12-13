@@ -18,6 +18,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -229,7 +230,9 @@ class PlayerHost(
 
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
-        val built = ExoPlayer.Builder(context)
+        // A hardware decoder that fails to start (an old box's, a
+        // projector's) falls back to the next one for the format.
+        val built = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
             .setLoadControl(loadControlFor(profile))
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(dataSourceFactory()).setLoadErrorHandlingPolicy(loadErrorPolicy),
@@ -257,6 +260,7 @@ class PlayerHost(
 
     private fun loadControlFor(profile: String): LoadControl {
         val builder = DefaultLoadControl.Builder()
+        targetBufferBytes(Runtime.getRuntime().maxMemory())?.let { builder.setTargetBufferBytes(it) }
         if (profile == PROFILE_STABLE) {
             // Starts once 5 s are in, keeps up to 3 minutes ahead of a file.
             builder.setBufferDurationsMs(60_000, 180_000, 5_000, 10_000)
@@ -324,6 +328,20 @@ class PlayerHost(
         private const val TICK_MS = 500L
         private const val BOTTOM_PADDING = 0.08f
         private const val RAISED_PADDING = 0.22f
+
+        /** What ExoPlayer buffers at most by default: a video's 2000 segments of 64 KiB and an audio's 200. */
+        private const val DEFAULT_BUFFER_BYTES = 2200L * 64 * 1024
+        private const val SMALLEST_BUFFER_BYTES = 16L * 1024 * 1024
+
+        /**
+         * The buffer's ceiling on a small heap (an old box, a projector),
+         * or null to keep ExoPlayer's own: a third of the heap, so the
+         * minutes "Más estable" keeps ahead of a film never fill it.
+         */
+        fun targetBufferBytes(maxHeapBytes: Long): Int? {
+            val third = maxHeapBytes / 3
+            return if (third < DEFAULT_BUFFER_BYTES) third.coerceAtLeast(SMALLEST_BUFFER_BYTES).toInt() else null
+        }
 
         /** No retry (C.TIME_UNSET) for an HTTP status before the stream started; otherwise `default`. */
         fun retryDelayMs(started: Boolean, status: Int?, default: Long): Long =

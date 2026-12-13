@@ -11,6 +11,23 @@
  *
  * Errors never carry the URL: Xtream puts the credentials in it.
  */
+
+/**
+ * The Android app's page is https and the providers are http: asked for
+ * directly, each request is "mixed content", and old WebViews write it to
+ * the system log, URL and account included. There (setRequestTunnel) an
+ * http request goes to the page's own origin instead, the address in a
+ * parameter, and the app fetches it (apps/androidtv, ProviderProxy).
+ */
+let tunnel: string | null = null;
+
+export function setRequestTunnel(prefix: string | null): void {
+    tunnel = prefix;
+}
+
+export function tunnelled(url: string, prefix: string | null = tunnel): string {
+    return prefix && /^http:\/\//i.test(url) ? prefix + encodeURIComponent(url) : url;
+}
 export type RequestErrorKind = 'http' | 'network' | 'timeout' | 'parse' | 'abort';
 
 export class RequestError extends Error {
@@ -129,7 +146,7 @@ function send(
             }
         }, timeoutMs + GUARD_MS);
         try {
-            xhr.open('GET', url, true);
+            xhr.open('GET', tunnelled(url), true);
             xhr.timeout = timeoutMs;
             if (responseType) {
                 xhr.responseType = responseType;

@@ -83,15 +83,129 @@ const backdrop = (h) =>
         };
     });
 
+/** A key of the app's own keyboard (ui/text-entry.ts), by its label. */
+const entryKey = (page, label) =>
+    page.locator('.entry .key').filter({
+        hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+    });
+/** The pointer focuses the key, moves off it, and OK types it. */
+async function pointAndOk(h, label) {
+    await entryKey(h.page, label).hover();
+    await h.page.mouse.move(4, 4);
+    await h.press('Enter');
+}
+const entryText = (page) =>
+    page.evaluate(() => {
+        const el = document.querySelector('.entry__text');
+        return el ? el.textContent : null;
+    });
+/** The account's fields: what each holds and which one the remote is on. */
+const setupFields = (page) =>
+    page.evaluate(() => {
+        const inputs = [].slice.call(document.querySelectorAll('.setup__input'));
+        return {
+            values: inputs.map((input) => input.value),
+            focused: inputs.indexOf(document.querySelector('.setup__input.focused')),
+            keyboard: !!document.querySelector('.entry'),
+        };
+    });
+
+/**
+ * The account is typed with the app's own keyboard: the system's is never
+ * asked for (no field takes the DOM focus), the remote types on the keys,
+ * and a keyboard plugged into the TV types straight into the fields.
+ */
 async function loginSuite(h) {
     const { page, press, check, panel } = h;
+    const server = panel.url.replace('http://', '');
     await page.goto(pathToFileURL(join(DIST, PAGE)).href);
     await page.waitForSelector('.setup__input.focused');
-    await page.keyboard.type(panel.url.replace('http://', ''));
+    check(
+        'the account fields take no DOM focus: the system keyboard stays out',
+        await page.evaluate(
+            () =>
+                document.activeElement === document.body &&
+                [].every.call(
+                    document.querySelectorAll('.setup__input'),
+                    (input) => input.readOnly
+                )
+        )
+    );
     await press('Enter');
+    check(
+        "OK on a field opens the app's keyboard, on its first letter",
+        (await setupFields(page)).keyboard && (await h.focused()) === 'a',
+        await h.focused()
+    );
+    await press('ArrowRight');
+    await press('ArrowDown');
+    await press('Enter');
+    await press('ArrowUp', 2);
+    await press('Enter');
+    check(
+        'the remote types: arrows move over the keys, OK types the focused one',
+        (await entryText(page)) === 'm2',
+        String(await entryText(page))
+    );
+    await pointAndOk(h, 'Mayús');
+    await pointAndOk(h, 'Q');
+    await pointAndOk(h, '#+=');
+    await pointAndOk(h, '$');
+    await pointAndOk(h, 'abc');
+    await pointAndOk(h, 'ñ');
+    check(
+        'capitals and the page of signs',
+        (await entryText(page)) === 'm2Q$ñ',
+        String(await entryText(page))
+    );
+    await press('Backspace', 5);
+    const erased = await entryText(page);
+    await page.keyboard.type(server);
+    check(
+        'a keyboard plugged into the TV types and erases too',
+        erased === '' &&
+            (await entryText(page)) === server &&
+            (await setupFields(page)).values[0] === server,
+        `${erased} | ${await entryText(page)}`
+    );
+    await pointAndOk(h, 'Listo');
+    let fields = await setupFields(page);
+    check(
+        'Listo closes the keyboard and moves to the next field',
+        !fields.keyboard && fields.focused === 1,
+        JSON.stringify(fields.focused)
+    );
     await page.keyboard.type(ACCOUNT.username);
     await press('Enter');
+    fields = await setupFields(page);
+    check(
+        'typed with physical keys, OK moves on without the keyboard',
+        !fields.keyboard &&
+            fields.focused === 2 &&
+            fields.values[1] === ACCOUNT.username,
+        JSON.stringify(fields.focused)
+    );
+    await press('Enter');
     await page.keyboard.type(ACCOUNT.password);
+    const dotted = await entryText(page);
+    await pointAndOk(h, 'Ver');
+    check(
+        'the password stays dotted until Ver',
+        dotted === '•'.repeat(ACCOUNT.password.length) &&
+            (await entryText(page)) === ACCOUNT.password,
+        dotted
+    );
+    await h.shot('android-keyboard');
+    await press('Escape');
+    fields = await setupFields(page);
+    check(
+        'Back closes the keyboard and keeps what was typed',
+        !fields.keyboard &&
+            fields.focused === 2 &&
+            fields.values[2] === ACCOUNT.password,
+        JSON.stringify(fields.focused)
+    );
+    await press('ArrowDown');
     await press('Enter');
     await page.waitForSelector('.setup__status.is-ok');
     await page.waitForSelector('.shell .tab.focused', { timeout: 5000 });

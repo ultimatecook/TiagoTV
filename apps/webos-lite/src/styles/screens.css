@@ -84,6 +84,86 @@
     color: var(--green);
 }
 
+/* The app's own keyboard (ui/text-entry.ts), over the screen that asked
+   for it: the field on top, eleven keys across, the actions below. */
+.entry {
+    background: rgba(0, 0, 0, 0.86);
+}
+
+.entry__panel {
+    position: absolute;
+    left: 343px;
+    top: 140px;
+    width: 1234px;
+    padding: 44px 56px 34px;
+    border-radius: 32px;
+    background: linear-gradient(180deg, #2f2d33 0%, #1f1d21 100%);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.12);
+}
+
+.entry__label {
+    margin-bottom: 12px;
+    font-size: 30px;
+    font-weight: 600;
+}
+
+.entry__value {
+    height: 92px;
+    padding: 0 30px;
+    border-radius: 22px;
+    background: rgba(20, 18, 22, 0.55);
+    box-shadow: inset 0 0 0 3px #ffffff;
+    font-size: 38px;
+    line-height: 92px;
+    white-space: pre;
+    overflow: hidden;
+}
+
+.entry__caret {
+    display: inline-block;
+    width: 3px;
+    height: 46px;
+    margin-left: 4px;
+    background: var(--text);
+    vertical-align: middle;
+}
+
+.entry__hint {
+    min-height: 32px;
+    margin: 8px 0 22px;
+    color: var(--text-3);
+    font-size: 24px;
+}
+
+.entry .key--ctl {
+    width: 150px;
+    font-size: 24px;
+}
+
+.entry .key--done {
+    background: #ffffff;
+    box-shadow: none;
+    color: #0b0b09;
+}
+
+.entry .key--done-wide {
+    width: 310px;
+}
+
+.entry .key.is-on {
+    box-shadow: inset 0 0 0 3px #ffffff;
+}
+
+.entry .key.focused {
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.45);
+}
+
+.entry__help {
+    margin-top: 10px;
+    color: var(--text-3);
+    font-size: 24px;
+}
+
 /* Ajustes: the sections on the left, the focused one's cards. */
 .settings__rail {
     position: absolute;
