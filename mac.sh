@@ -73,7 +73,7 @@ ask_provider() {
             ;;
         *)
             text=$(tr -d '\r' < "$body" 2> /dev/null | sed -e 's/<[^>]*>/ /g' | tr -s ' \t\n' ' ' | sed -e 's/^ //' -e 's/ $//' | cut -c1-100)
-            if printf '%s' "$text" | grep -Fq -e "$ACCOUNT" -e "$SECRET"; then
+            if printf '%s' "$text" | grep -Fq -e "$ACCOUNT" -e "$SECRET" -e 'username=' -e 'password='; then
                 text=''
             fi
             say "  $1: error $code${text:+ «$text»}"

@@ -35,6 +35,10 @@ por espacios. En ese caso borra lo guardado en 71460 TV, escribe la cuenta, prue
 una captura de la pantalla del proyector en el Escritorio. La cuenta no se guarda en la Mac ni sale en lo que
 imprime.
 
+Si la cuenta no entra (por ejemplo, error 512), `servidor.sh` con los mismos tres datos le pregunta al servidor
+desde la Mac y deja un informe, sin el usuario ni la contraseña, en el portapapeles y en el Escritorio: dice si el
+rechazo viene del servidor, de la red o de la forma en que se presenta la app.
+
 ## Instalar con pendrive
 
 Copia `TiagoTV-Inicio.apk` y `71460TV.apk` a un pendrive en FAT32, conéctalo al proyector, ábrelos en
