@@ -3,8 +3,28 @@
 Una pantalla de inicio ligera con la estética de TiagoTV para el proyector ViewSonic M2e (Android 6, sin Google
 Play). Trae «Quitar apps», para desactivar lo que sobra, y «Herramientas», con los datos reales del proyector.
 
-Esta rama solo guarda el instalable y su código. No forma parte de TiagoTV ni de su app para Android TV, y no se
-actualiza sola.
+Esta rama solo guarda instalables para este proyector y no se actualiza sola. También trae `71460TV.apk`, la app
+de TiagoTV para Android TV compilada para Android 6 (ver «71460 TV» abajo).
+
+## 71460 TV
+
+`71460TV.apk` es la app de `apps/androidtv` (versión 0.1.2) con la página para WebViews anteriores a Chrome 53:
+el proyector trae Chromium 48 y no se puede actualizar. Está firmada con una clave de depuración: una versión
+firmada con otra clave no se instala encima, hay que desinstalar antes (y volver a poner el usuario).
+
+Desde el Mac, con la depuración por red del proyector activada:
+
+```
+curl -L -o ~/Downloads/71460TV.apk https://github.com/ultimatecook/tiagotv/raw/m2e/71460TV.apk
+adb connect 192.168.1.151:5555
+adb install -r ~/Downloads/71460TV.apk
+```
+
+Con pendrive: copia `71460TV.apk` al pendrive y ábrelo en **File Management**, como el Inicio.
+
+SHA-256 de `71460TV.apk`:
+
+`04b5ca3d43ab3aa8a6f4f346cda39143daac631577b9c568ce510bfdea4574e6`
 
 ## Instalar sin pendrive
 
