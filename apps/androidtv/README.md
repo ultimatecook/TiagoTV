@@ -76,10 +76,13 @@ them. Chromium decodes every picture in full and the page loads four at a
 time, so a provider's 4K backdrops or 3000-pixel logos (25–35 MB each
 decoded) were enough for Android to close the app while it browsed the
 menu. `PictureShrinker` reads a JPEG, PNG, WebP or BMP (up to 12 MB) and,
-past its budget (a wide picture: TMDB's w1280, 1280×720 pixels; any other:
-a w500 poster's 500×750), decodes it smaller and hands it on as JPEG, or
-PNG when it has transparency. Pictures the page already asks at its size
-(`tmdbSized` in `apps/webos-lite`) go on untouched; GIF and SVG too.
+past its budget (a wide picture: 960×540 pixels; any other: 320×480, for
+cards drawn 220–300 wide), decodes it smaller and hands it on as JPEG, or
+PNG when it has transparency; GIF and SVG go on untouched. Since 0.1.11
+the budgets follow the cards, not TMDB's sizes: the M2e reserves about
+175 MB for the video decoder (CMA, counted in MemFree but never given to
+an app), and in the menu the decoded 612-pixel covers alone got the app
+closed with "183 MB free".
 This keeps the web app unchanged (it reaches the panel exactly as it does
 from `file://` on LG) and avoids the deprecated
 `setAllowUniversalAccessFromFileURLs`. The native player makes its own

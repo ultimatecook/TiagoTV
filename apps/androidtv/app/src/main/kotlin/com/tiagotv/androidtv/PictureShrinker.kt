@@ -80,10 +80,15 @@ class PictureShrinker {
     }
 
     companion object {
-        /** A wide picture (a backdrop): as large as the page's largest, TMDB's w1280. */
-        const val WIDE_BUDGET = 1280 * 720
-        /** Any other (a poster, a logo): TMDB's w500 poster. */
-        const val TALL_BUDGET = 500 * 750
+        /**
+         * A wide picture (a backdrop): 960x540. The hero draws it across the
+         * screen a little soft; the landscape cards (400-470 wide) lose nothing.
+         * On the M2e the decoder's reserved memory leaves the app so little
+         * that the menu's decoded pictures alone got it closed.
+         */
+        const val WIDE_BUDGET = 960 * 540
+        /** Any other (a poster, a logo): 320x480, for cards drawn 220-300 wide. */
+        const val TALL_BUDGET = 320 * 480
         /** More than this is no picture the page should draw: refused unread. */
         const val MAX_BYTES = 12 * 1024 * 1024
         private const val JPEG_QUALITY = 85
