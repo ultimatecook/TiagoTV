@@ -84,9 +84,19 @@ through it. The engine's rules are unchanged: one connection at a time
 (`stop` before every `play`, and `PlayerHost.play` stops and clears the
 player before it prepares), the candidates' order by "Fluidez" (Más
 estable: HLS then TS; Normal: TS then HLS; never MSE), the busy retries and
-the stall watch. "Más estable" also builds the player with larger buffers
-(`DefaultLoadControl`: starts with 5 s in, keeps up to 3 min ahead);
-"Normal" uses ExoPlayer's defaults.
+the stall watch. "Más estable" also builds the player with a longer start
+(`DefaultLoadControl`: starts with 5 s in, keeps 30–50 s ahead); "Normal"
+uses ExoPlayer's default durations. Both cap the buffer at 40 MB
+(`PlayerHost.bufferPlan`): the projector shares its RAM with the WebView,
+and the old uncapped 3 minutes got the app killed.
+
+### Low memory
+
+When the system kills the WebView's renderer, `onRenderProcessGone`
+destroys the dead WebView and recreates the Activity, so the page starts
+again instead of the app crashing; a second death within 15 s closes the
+app rather than looping (`RendererRecovery`). On `onTrimMemory` at the
+running-low levels the WebView drops its in-memory cache.
 
 ### Subtitles and audio
 

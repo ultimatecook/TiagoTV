@@ -256,12 +256,14 @@ class PlayerHost(
     }
 
     private fun loadControlFor(profile: String): LoadControl {
-        val builder = DefaultLoadControl.Builder()
-        if (profile == PROFILE_STABLE) {
-            // Starts once 5 s are in, keeps up to 3 minutes ahead of a file.
-            builder.setBufferDurationsMs(60_000, 180_000, 5_000, 10_000)
-        }
-        return builder.build()
+        val plan = bufferPlan(profile)
+        return DefaultLoadControl.Builder()
+            .setBufferDurationsMs(plan.minMs, plan.maxMs, plan.startMs, plan.rebufferMs)
+            .setTargetBufferBytes(plan.targetBytes)
+            // The byte cap wins over the durations: a high-bitrate stream
+            // keeps fewer seconds rather than more memory.
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
     }
 
     private fun dataSourceFactory(): DataSource.Factory {
@@ -324,6 +326,35 @@ class PlayerHost(
         private const val TICK_MS = 500L
         private const val BOTTOM_PADDING = 0.08f
         private const val RAISED_PADDING = 0.22f
+
+        /**
+         * The buffer kept in memory, at most 40 MB whatever the profile: the
+         * projector shares its RAM with the WebView, and 3 minutes of a
+         * stream (the old `stable` plan, uncapped) got the app killed.
+         * `stable` still waits for 5 s before it starts.
+         */
+        const val BUFFER_BYTES = 40 * 1024 * 1024
+
+        data class BufferPlan(
+            val minMs: Int,
+            val maxMs: Int,
+            val startMs: Int,
+            val rebufferMs: Int,
+            val targetBytes: Int,
+        )
+
+        fun bufferPlan(profile: String): BufferPlan =
+            if (profile == PROFILE_STABLE) {
+                BufferPlan(30_000, 50_000, 5_000, 10_000, BUFFER_BYTES)
+            } else {
+                BufferPlan(
+                    DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                    DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+                    BUFFER_BYTES,
+                )
+            }
 
         /** No retry (C.TIME_UNSET) for an HTTP status before the stream started; otherwise `default`. */
         fun retryDelayMs(started: Boolean, status: Int?, default: Long): Long =

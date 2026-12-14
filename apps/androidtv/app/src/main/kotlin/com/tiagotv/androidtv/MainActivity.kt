@@ -4,10 +4,12 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -38,6 +40,8 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var playerView: PlayerView
     private lateinit var playerHost: PlayerHost
+    /** The renderer died and this WebView was destroyed (RendererRecovery). */
+    private var webViewGone = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +89,12 @@ class MainActivity : Activity() {
             /** The page never navigates; a link that would leave it is dropped. */
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 !request.url.host.equals(ProviderProxy.ASSET_HOST, ignoreCase = true)
+
+            /** The system killed the page for memory: rebuild it instead of crashing. */
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                onRendererGone()
+                return true
+            }
         }
         webView.requestFocus()
     }
@@ -120,7 +130,7 @@ class MainActivity : Activity() {
     }
 
     private fun sendEvent(json: String) {
-        if (!isDestroyed) {
+        if (!isDestroyed && !webViewGone) {
             webView.evaluateJavascript(BridgeEvents.call(json), null)
         }
     }
@@ -133,7 +143,32 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun onRendererGone() {
+        webViewGone = true
+        playerHost.stop()
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.destroy()
+        val now = SystemClock.elapsedRealtime()
+        if (RendererRecovery.shouldRestart(lastRendererRestartMs, now)) {
+            lastRendererRestartMs = now
+            recreate()
+        } else {
+            finish()
+        }
+    }
+
+    /** Low on memory: the WebView drops its in-memory cache before the system kills it. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (!webViewGone && RendererRecovery.shouldTrim(level)) {
+            webView.clearCache(false)
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (webViewGone) {
+            return super.dispatchKeyEvent(event)
+        }
         val code = RemoteKeys.liteKeyCode(event.keyCode) ?: return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN) {
             val back = RemoteKeys.isBack(event.keyCode)
@@ -149,11 +184,15 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
-        webView.onResume()
+        if (!webViewGone) {
+            webView.onResume()
+        }
     }
 
     override fun onPause() {
-        webView.onPause()
+        if (!webViewGone) {
+            webView.onPause()
+        }
         super.onPause()
     }
 
@@ -166,13 +205,18 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         playerHost.release()
         // A WebView is destroyed once it is out of the view tree.
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        webView.destroy()
+        if (!webViewGone) {
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.destroy()
+        }
         super.onDestroy()
     }
 
     companion object {
         private const val BRIDGE_NAME = "TiagoTVNative"
         private const val START_URL = "https://${ProviderProxy.ASSET_HOST}/assets/www/index.html"
+
+        /** When the page was last rebuilt after its renderer died; it outlives the Activity. */
+        private var lastRendererRestartMs = 0L
     }
 }

@@ -87,7 +87,7 @@ export function usableBackdrop(url: string | null | undefined): string | null {
  * gave), unless it has none or it failed: such a title is no slide.
  */
 export function heroBackdrop(store: { backdropOf(title: PlatformTitle): string | null }, title: PlatformTitle): string | null {
-    return usableBackdrop(tmdbSized(store.backdropOf(title), 'w1280'));
+    return usableBackdrop(tmdbSized(store.backdropOf(title), 'w780'));
 }
 
 export class Hero {

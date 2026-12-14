@@ -178,7 +178,7 @@ export class DetailScreen implements Screen {
         this.meta.textContent = '';
         detailMeta(this.title, details).forEach((part) => this.meta.appendChild(part));
         this.plot.textContent = details?.plot ?? this.title.plot ?? '';
-        const image = tmdbSized(details?.backdrop ?? this.title.backdrop, 'w1280');
+        const image = tmdbSized(details?.backdrop ?? this.title.backdrop, 'w780');
         if (image && this.backdrop.getAttribute('data-src') !== image) {
             this.backdrop.setAttribute('data-src', image);
             this.backdrop.classList.remove('is-loaded');
