@@ -1,4 +1,5 @@
 import { activity, onActivity, type Activity } from './activity';
+import { lowMemory } from './device';
 
 /**
  * Posters and logos download a few at a time, in the order the cards
@@ -7,6 +8,16 @@ import { activity, onActivity, type Activity } from './activity';
  * leaves the screen gives up its place (`cancelImage`).
  */
 const LIMIT: Readonly<Record<Activity, number>> = { idle: 4, preview: 2, fullscreen: 0 };
+/** On a device with little memory (device.ts): fewer at a time. */
+const LOW_LIMIT: Readonly<Record<Activity, number>> = { idle: 2, preview: 1, fullscreen: 0 };
+/**
+ * On a device with little memory nothing starts until no card has asked
+ * for a picture for this long: moving fast through the menu decodes
+ * nothing for the cards it only passes by.
+ */
+export const SETTLE_MS = 350;
+let lastQueued = 0;
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
 interface Job {
     readonly img: HTMLImageElement;
@@ -17,10 +28,28 @@ const waiting: Job[] = [];
 const loading = new Map<HTMLImageElement, () => void>();
 
 function pump(): void {
-    const limit = LIMIT[activity()];
+    const low = lowMemory();
+    if (low) {
+        const wait = lastQueued + SETTLE_MS - Date.now();
+        if (wait > 0) {
+            settle(wait);
+            return;
+        }
+    }
+    const limit = (low ? LOW_LIMIT : LIMIT)[activity()];
     while (loading.size < limit && waiting.length > 0) {
         start(waiting.shift() as Job);
     }
+}
+
+function settle(wait: number): void {
+    if (settleTimer !== null) {
+        clearTimeout(settleTimer);
+    }
+    settleTimer = setTimeout(() => {
+        settleTimer = null;
+        pump();
+    }, wait);
 }
 
 function start(job: Job): void {
@@ -52,6 +81,7 @@ export function queueImage(img: HTMLImageElement, src: string, urgent = false): 
         return;
     }
     waiting.push({ img, src });
+    lastQueued = Date.now();
     pump();
 }
 

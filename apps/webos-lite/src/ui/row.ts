@@ -1,3 +1,4 @@
+import { lowMemory } from '../core/device';
 import { detach, h, releaseImages } from '../core/dom';
 import { renderWindow, rowScroll, type RowMetrics } from '../core/geometry';
 import type { Direction } from '../core/keys';
@@ -229,7 +230,7 @@ export class Row<T> implements Group {
             return;
         }
         const { pitch } = this.metrics;
-        const { start, end } = renderWindow(this.scroll, this.metrics);
+        const { start, end } = renderWindow(this.scroll, this.metrics, lowMemory() ? 1 : 3);
         this.cards.forEach((card, index) => {
             if (index < start || index >= end) {
                 this.dropCard(index, card);

@@ -11,7 +11,11 @@ import android.webkit.JavascriptInterface
  * a `stop` always lands before the `play` that follows it. Answers come
  * back as events (PlayerHost → BridgeEvents → evaluateJavascript).
  */
-class NativeBridge(private val host: PlayerHost, private val onExit: () -> Unit) {
+class NativeBridge(
+    private val host: PlayerHost,
+    private val lowMemory: Boolean,
+    private val onExit: () -> Unit,
+) {
     private val main = Handler(Looper.getMainLooper())
 
     private fun onMain(block: () -> Unit) {
@@ -50,4 +54,13 @@ class NativeBridge(private val host: PlayerHost, private val onExit: () -> Unit)
 
     @JavascriptInterface
     fun exit() = onMain { onExit() }
+
+    /**
+     * A device with little memory (PictureShrinker.wanted): the page loads
+     * pictures once the remote stops and keeps fewer cards off screen
+     * (apps/webos-lite/src/core/device.ts). Answered at once, on the
+     * WebView's thread.
+     */
+    @JavascriptInterface
+    fun lowMemory(): Boolean = lowMemory
 }

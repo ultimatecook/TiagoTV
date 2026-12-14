@@ -28,6 +28,8 @@ export interface NativeBridge {
     setSubtitlesRaised(raised: boolean): void;
     /** Back on the root screen, confirmed: the app closes. */
     exit(): void;
+    /** A device with little memory (since 0.1.12; core/device.ts reads it). */
+    lowMemory?(): boolean;
 }
 
 export interface NativeTrackInfo {

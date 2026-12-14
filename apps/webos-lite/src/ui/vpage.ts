@@ -1,3 +1,4 @@
+import { lowMemory } from '../core/device';
 import { h, toggleClass } from '../core/dom';
 import { registerRevealer, type Revealer } from '../core/nav';
 import { Row } from './row';
@@ -17,6 +18,8 @@ export interface PageRow {
     setNear(near: boolean): void;
 }
 const NEAR_MARGIN = 700;
+/** On a device with little memory (device.ts): only the rows about on screen. */
+const LOW_NEAR_MARGIN = 150;
 
 function offsetWithin(el: HTMLElement, ancestor: HTMLElement): number {
     let top = 0;
@@ -148,10 +151,8 @@ export class VPage implements Revealer {
         for (const row of this.rows) {
             const top = offsetWithin(row.el, this.content);
             const bottom = top + row.el.offsetHeight;
-            row.setNear(
-                top < this.scrollY + height + NEAR_MARGIN &&
-                    bottom > this.scrollY - NEAR_MARGIN
-            );
+            const margin = lowMemory() ? LOW_NEAR_MARGIN : NEAR_MARGIN;
+            row.setNear(top < this.scrollY + height + margin && bottom > this.scrollY - margin);
         }
     }
 }

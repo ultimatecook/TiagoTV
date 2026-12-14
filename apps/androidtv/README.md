@@ -83,6 +83,14 @@ the budgets follow the cards, not TMDB's sizes: the M2e reserves about
 175 MB for the video decoder (CMA, counted in MemFree but never given to
 an app), and in the menu the decoded 612-pixel covers alone got the app
 closed with "183 MB free".
+
+Since 0.1.12 the bridge also answers `lowMemory()` (true under 1.5 GB):
+the page then waits until the remote has been still for 350 ms before it
+loads any picture, loads two at a time instead of four, renders one spare
+card each side of a row's window instead of three, and gives cards only
+to rows within 150 px of the screen instead of 700
+(`apps/webos-lite/src/core/device.ts`). Moving fast through the menu was
+what still closed the app on the M2e.
 This keeps the web app unchanged (it reaches the panel exactly as it does
 from `file://` on LG) and avoids the deprecated
 `setAllowUniversalAccessFromFileURLs`. The native player makes its own

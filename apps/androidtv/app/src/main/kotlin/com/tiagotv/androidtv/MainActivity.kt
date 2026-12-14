@@ -91,7 +91,7 @@ class MainActivity : Activity() {
         webView.isFocusableInTouchMode = true
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        webView.addJavascriptInterface(NativeBridge(playerHost) { finish() }, BRIDGE_NAME)
+        webView.addJavascriptInterface(NativeBridge(playerHost, PictureShrinker.wanted(DeviceMemory.totalBytes(this))) { finish() }, BRIDGE_NAME)
         webView.webChromeClient = object : WebChromeClient() {
             /**
              * Unhandled, the page's console is copied to the system log,
